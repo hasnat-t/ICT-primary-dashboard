@@ -290,6 +290,7 @@ test('HITL beyond primary FICO v3: all observations, FICO v6, middle & high, pri
   assert.strictEqual(V.changed, 1);
   assert.strictEqual(V.pct, 64.7);
   assert.strictEqual(V.ind[0].same, 1);                  // C1: Rumi 4, coach 4
+  assert.deepStrictEqual([V.ind[0].name, V.ind[1].name, V.ind[2].name], ['Quality of questions asked by the teacher', 'Helping when a child is wrong', 'Who got to answer']);   // v6's own names, not /observe2's
   assert.deepStrictEqual([V.ind[5].same, V.ind[2].cmp], [1, 0]);   // C6 kept; C3 is coach-only, never compared
   const M = C.mhObsStats(P, o);
   assert.strictEqual(M.n, 1);

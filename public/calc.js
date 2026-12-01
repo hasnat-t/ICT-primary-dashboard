@@ -843,6 +843,12 @@
   const HM_FORM = { f: 'FICO (v3)', 6: 'FICO v6', e: 'FDE English & Urdu form', m: 'FDE Maths & Science form', g: 'FDE General form', h: 'HOTS', x: 'Other form' };
   const HM_FORM_ORDER = ['6', 'f', 'e', 'm', 'g', 'h', 'x'];
   const V6_AI = [0, 1, 3, 5, 7, 8, 12, 13, 14, 15, 16];   // the 11 indicators Rumi scores before the coach reviews (C1 C2 C4 C6 C8 D1 D5 F1-F4)
+  // FICO v6's own indicator names, as each v6 visit stores them (analysis_data.domains.v6_*.indicators[].name,
+  // checked on 963 visits 2026-10-15..12-01). Same codes as /observe2's fico17; only C1 and C2 are worded differently.
+  const V6_IND = [['C1', 'Quality of questions asked by the teacher'], ['C2', 'Helping when a child is wrong'], ['C3', 'Who got to answer'],
+    ['C4', "Children's choices"], ['C5', 'Switching activities'], ['C6', 'Safe to be wrong'], ['C7', 'Group work'], ['C8', 'Books and materials'],
+    ['D1', "Children's reasoning"], ['D2', 'How many children spoke'], ['D3', 'Children answering each other'], ['D4', 'Trying when unsure'],
+    ['D5', "Children's own questions"], ['F1', 'Accuracy of content'], ['F2', 'Subject words'], ['F3', 'Explaining why'], ['F4', 'Links to real life']];
   const FDE_SEC = {
     e: { s2: 'Teacher practices', s3: 'Student engagement', s4: 'Language skills', s5: 'Assessment & feedback', s6: 'Inclusivity & differentiation' },
     g: { env: 'Classroom environment', delivery: 'Lesson delivery', management: 'Classroom management', command: 'Command of teaching', assessment: 'Student assessment', work: 'Students’ work' },
@@ -935,7 +941,7 @@
     const rows = hmRows(P, opts);
     if (!rows) return null;
     const v = rows.filter((x) => x.r[5] === '6');
-    const ind = O2.map(([id, name], i) => ({ id, name, group: id[0], ai: V6_AI.includes(i), c: { 1: 0, 2: 0, 3: 0, 4: 0, n: 0, i: 0, '-': 0 }, sum: 0, k: 0, same: 0, up: 0, down: 0, cmp: 0 }));
+    const ind = V6_IND.map(([id, name], i) => ({ id, name, group: id[0], ai: V6_AI.includes(i), c: { 1: 0, 2: 0, 3: 0, 4: 0, n: 0, i: 0, '-': 0 }, sum: 0, k: 0, same: 0, up: 0, down: 0, cmp: 0 }));
     const T = new Set(), Sc = new Set(), coach = new Map(), sector = new Map();
     let pctS = 0, pctN = 0, aiS = 0, aiN = 0, reviewed = 0, changed = 0, C = 0, first = null;
     const blank = () => ({ n: 0, t: new Set(), s: new Set(), C: 0, pS: 0, pN: 0, aS: 0, aN: 0, rv: 0, ch: 0, g: { C: [0, 0], D: [0, 0], F: [0, 0] } });
@@ -1239,5 +1245,5 @@
       weeks: { D: grid(wk.D).sort((a, b) => a.key - b.key), H: grid(wk.H).sort((a, b) => a.key - b.key) }, weekStart: (w) => FI_W0 + 7 * w, firstDay: FI_W0 + 1 };
   }
 
-  return { lpDay, sprintWeeks, isSchoolDay, LEAGUE_MEASURES, sectorLeague, TARGET_METRICS, targetSeries, targetForecast, IMPACT_SEC, IMPACT_LABEL, coachImpact, FICO_IND, FICO_SEC, ficoIndStats, PILOT_DC, pilotStats, O2, O2_GROUP, observe2Stats, HM_FORM, HM_FORM_ORDER, V6_AI, FDE_SEC, FDE_ITEM, hmIsMh, hmRows, hitlAll, v6Stats, mhObsStats, principalStats, addFico, hitlStats, dcStats, examStats, quizGrid, lessonStats, subjectName, dayToDate, dateToDay, mondayOf, monthKey, childBucket, prepare, rollup, series, asGroup, pct, SECTIONS, SECTION_LABEL, MODULES, blankFico };
+  return { lpDay, sprintWeeks, isSchoolDay, LEAGUE_MEASURES, sectorLeague, TARGET_METRICS, targetSeries, targetForecast, IMPACT_SEC, IMPACT_LABEL, coachImpact, FICO_IND, FICO_SEC, ficoIndStats, PILOT_DC, pilotStats, O2, O2_GROUP, observe2Stats, HM_FORM, HM_FORM_ORDER, V6_AI, V6_IND, FDE_SEC, FDE_ITEM, hmIsMh, hmRows, hitlAll, v6Stats, mhObsStats, principalStats, addFico, hitlStats, dcStats, examStats, quizGrid, lessonStats, subjectName, dayToDate, dateToDay, mondayOf, monthKey, childBucket, prepare, rollup, series, asGroup, pct, SECTIONS, SECTION_LABEL, MODULES, blankFico };
 }));
