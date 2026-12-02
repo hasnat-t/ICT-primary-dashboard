@@ -1495,10 +1495,19 @@
       all.schools += r.schools; all.teachers += r.teachers; all.hit.push(...r.hit); all.hitT += r.hitT; all.days += r.days; all.noGrade += r.noGrade;
       r.types.forEach((n, t) => all.types.set(t, (all.types.get(t) || 0) + n)); r.grades.forEach((n, i) => { all.grades[i] += n; });
     }
-    const detail = (r) => (r.hit.length ? `<ul class="cal-ss">${r.hit.sort((a, b) => b.days - a.days || a.sc.name.localeCompare(b.sc.name)).map((h) => `<li>
-        <div class="cal-ss-h"><b>${esc(h.sc.name)}</b><span class="dim">EMIS ${esc(String(h.sc.emis))} · ${N(h.sc.n || 0)} primary teachers · ${N(h.days)} school day${h.days === 1 ? '' : 's'} this month</span></div>
-        ${h.list.map((e) => `<div class="cal-ss-e" style="--c:${CAL_COLOR[e.type] || '#8A8F98'}"><i></i><span><b>${esc(evLabel(e))}</b>${evGrades(e) ? ` · ${esc(evGrades(e))}` : ' · <span class="dim">grades not recorded</span>'} · ${esc(evDates(e))}${e.note ? ` · ${esc(e.note)}` : ''} <span class="dim">· ${esc(e.coach)}</span></span></div>`).join('')}
-      </li>`).join('')}</ul>` : '<p class="note">No entries for this sector’s schools this month.</p>');
+    // A sector's schools as a table (owner 2026-12-02: "arrange it in columns"): one row per entry; a school with
+    // several entries spans its school cells over them.
+    const detail = (r) => {
+      if (!r.hit.length) return '<p class="note">No entries for this sector’s schools this month.</p>';
+      const rows = r.hit.sort((a, b) => b.days - a.days || a.sc.name.localeCompare(b.sc.name)).map((h) => {
+        const k = h.list.length, span = k > 1 ? ` rowspan="${k}"` : '';
+        return h.list.map((e, i) => `<tr${i === k - 1 ? ' class="cal-st-end"' : ''}>${i ? '' : `<td class="name"${span}>${esc(h.sc.name)}</td><td${span}>${esc(String(h.sc.emis))}</td><td class="n"${span}>${N(h.sc.n || 0)}</td><td class="n"${span}>${N(h.days)}</td>`}
+          <td><span class="cal-st-ty" style="--c:${CAL_COLOR[e.type] || '#8A8F98'}" title="${esc(evLabel(e))}"><i></i>${esc(e.type === 'other' ? evLabel(e) : CAL_SHORT[e.type] || evLabel(e))}</span></td>
+          <td>${evGrades(e) ? esc(evGrades(e).replace(/^Grades? /, '')) : '<span class="dim">not recorded</span>'}</td>
+          <td>${esc(evDates(e))}</td><td class="cal-st-note">${e.note ? esc(e.note) : '<span class="dim">—</span>'}</td><td>${esc(e.coach)}</td></tr>`).join('');
+      }).join('');
+      return `<div class="cal-st xscroll"><table class="t"><thead><tr><th scope="col">School</th><th scope="col">EMIS</th><th class="n" scope="col">Primary teachers</th><th class="n" scope="col">School days</th><th scope="col">What</th><th scope="col">Grades</th><th scope="col">Dates</th><th scope="col">Note</th><th scope="col">Added by</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    };
     const body = `<div class="cal-sx" role="list">
       <div class="cal-sx-h" aria-hidden="true"><span>Sector</span><span>Schools with an entry</span><span>Primary teachers in them</span><span>School days touched</span><span>What</span><span>Grades (schools)</span></div>
       ${rows.map((r) => `<details class="cal-sx-r${r.hit.length ? '' : ' none'}" role="listitem"${rows.length === 1 && r.hit.length ? ' open' : ''}><summary>${cells(r, r.sector)}</summary>${detail(r)}</details>`).join('')}
