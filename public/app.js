@@ -1496,7 +1496,6 @@
     const top = rows.filter((r) => r.hit.length)[0];
     const reason = [...all.types.entries()].sort((a, b) => b[1] - a[1])[0];
     const hols = evs.filter((e) => e.official && e.scope === 'all' && e.from <= hi && e.to >= lo);
-    const withG = all.hit.filter((h) => h.list.every((e) => e.grades)).length;
     const one = rows.length === 1;
     return `<div class="cal-tiles"><p class="cal-tiles-h"><b>${MONTHS_LONG[m - 1]} ${y} at a glance</b> <span class="dim">· entries coaches added · ${hols.length ? `public holiday${hols.length === 1 ? '' : 's'} (all schools closed): ${esc(hols.map((e) => `${new Date(`${e.from}T00:00:00Z`).getUTCDate()} ${MONTHS[+e.from.slice(5, 7) - 1]} ${evLabel(e)}`).join(', '))}` : 'no public holidays'}</span></p><div class="kpis">
       ${kpi('Schools with an entry', N(all.hit.length), `${pc(all.hit.length, all.schools)} of ${N(all.schools)} ${one ? esc(rows[0].sector) : 'ICT'} schools`)}
@@ -1504,7 +1503,6 @@
       ${kpi('School days touched', N(all.days), all.hit.length ? `about ${(all.days / all.hit.length).toFixed(1)} weekdays per school` : 'no entries yet')}
       ${one ? '' : kpi('Most affected sector', top ? esc(top.sector) : '—', top ? `${pc(top.hit.length, top.schools)} of its schools (${N(top.hit.length)} of ${N(top.schools)})` : 'no entries yet')}
       ${kpi('Main reason', reason ? esc(CAL_SHORT[reason[0]] || S.eventTypes[reason[0]] || reason[0]) : '—', reason ? `${N(reason[1])} school${reason[1] === 1 ? '' : 's'}` : 'no entries yet')}
-      ${kpi('Grades recorded', all.hit.length ? `${N(withG)} of ${N(all.hit.length)}` : '—', all.hit.length ? 'schools whose entries say which grades' : 'no entries yet')}
     </div></div>`;
   }
   function calSectorCard(evs, isos, m, y) {
