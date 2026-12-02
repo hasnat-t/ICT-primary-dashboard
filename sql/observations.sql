@@ -18,6 +18,9 @@
 -- u submitted unedited (no observer_edit_summary), n edited the narrative only (indicators_rescored = 0), r rescored.
 -- FICO v6 DC (framework fico17_v6, from 2026-11-26): domains v6_teacher /20 (16 when an item does not apply), v6_children /8,
 -- v6_subject /16 - same domain_score/domain_max route as fico-scores-rules.md §2; DC only (v6 HITL is in hitl_more.sql).
+-- Lesson-plan fidelity on v6 DC lessons is no longer a domain: it is lp_fidelity.fidelity_pct (status 'ok', plan attached) - the
+-- same moves-based grade the old /40 domain carried (16-25 Nov: 997 of 1,015 lessons equal), so it is put in the lpf fields as
+-- pct x 0.4 out of 40 and the fidelity series runs on unbroken (owner 2026-12-02).
 -- Record: "tid:day:src:stage:tsk_s:tsk_m:hlp_s:hlp_m:se_s:se_m:lpf_s:lpf_m:subj:pgrade:coach:edit:v6t_s:v6t_m:v6c_s:v6c_m:v6s_s:v6s_m"; src D/H; DC stage L or -; HITL stage C complete
 -- (debrief done), P debrief pending, A awaiting review; day = days since 2026-08-01 (PKT).
 WITH {{COMMON}},
@@ -39,6 +42,9 @@ sess_all AS (
               WHEN COALESCE(SAFE_CAST(JSON_VALUE(cs.analysis_data, '$.observer_edit_summary.indicators_rescored') AS INT64), 0) > 0 THEN 'r'
               ELSE 'n' END AS edit,
          JSON_VALUE(cs.analysis_data, '$.observe2.rubric') IS NOT NULL AS is_observe2,
+         IF(cs.observation_type IS NULL AND cs.has_lesson_plan AND JSON_VALUE(cs.analysis_data, '$.framework') = 'fico17_v6'
+              AND JSON_VALUE(cs.analysis_data, '$.lp_fidelity.status') = 'ok',
+            SAFE_CAST(JSON_VALUE(cs.analysis_data, '$.lp_fidelity.fidelity_pct') AS FLOAT64), NULL) AS v6_lpf_pct,
          DATE_DIFF(DATE(SAFE_CAST(cs.created_at AS TIMESTAMP), 'Asia/Karachi'), DATE '2026-08-01', DAY) AS day,
          SAFE.PARSE_JSON(cs.analysis_data) AS j
   FROM `Niete_Rumi_db.coaching_sessions` cs
@@ -94,12 +100,13 @@ piv AS (
          MAX(IF(d.domain = 'teacher_subject_knowledge', d.score, NULL)) AS tsk_s, MAX(IF(d.domain = 'teacher_subject_knowledge', d.mx, NULL)) AS tsk_m,
          MAX(IF(d.domain = 'high_leverage_practices',   d.score, NULL)) AS hlp_s, MAX(IF(d.domain = 'high_leverage_practices',   d.mx, NULL)) AS hlp_m,
          MAX(IF(d.domain = 'student_engagement',        d.score, NULL)) AS se_s,  MAX(IF(d.domain = 'student_engagement',        d.mx, NULL)) AS se_m,
-         MAX(IF(d.domain = 'lesson_plan_fidelity',      d.score, NULL)) AS lpf_s, MAX(IF(d.domain = 'lesson_plan_fidelity',      d.mx, NULL)) AS lpf_m,
+         COALESCE(MAX(IF(d.domain = 'lesson_plan_fidelity', d.score, NULL)), s.v6_lpf_pct * 0.4) AS lpf_s,
+         COALESCE(MAX(IF(d.domain = 'lesson_plan_fidelity', d.mx, NULL)), IF(s.v6_lpf_pct IS NOT NULL, 40, NULL)) AS lpf_m,
          MAX(IF(s.src = 'D' AND d.domain = 'v6_teacher',  d.score, NULL)) AS v6t_s, MAX(IF(s.src = 'D' AND d.domain = 'v6_teacher',  d.mx, NULL)) AS v6t_m,
          MAX(IF(s.src = 'D' AND d.domain = 'v6_children', d.score, NULL)) AS v6c_s, MAX(IF(s.src = 'D' AND d.domain = 'v6_children', d.mx, NULL)) AS v6c_m,
          MAX(IF(s.src = 'D' AND d.domain = 'v6_subject',  d.score, NULL)) AS v6s_s, MAX(IF(s.src = 'D' AND d.domain = 'v6_subject',  d.mx, NULL)) AS v6s_m
   FROM sess s LEFT JOIN dom_ok d ON d.session_id = s.session_id
-  GROUP BY s.school_id, s.teacher_id, s.day, s.session_id, s.src, s.stage, s.pgrade, s.coach, s.edit, subj
+  GROUP BY s.school_id, s.teacher_id, s.day, s.session_id, s.src, s.stage, s.pgrade, s.coach, s.edit, subj, s.v6_lpf_pct
 ),
 rec AS (
   SELECT school_id, teacher_id, day, session_id,

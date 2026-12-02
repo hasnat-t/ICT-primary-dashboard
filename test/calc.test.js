@@ -345,6 +345,8 @@ test('FICO v6 DC from 26 Nov: targets, impact and the form a view shows', () => 
   const r = C.rollup(P, { from: 110, to: 130 });
   assert.strictEqual(C.dcForm(r.all.ficoD), 'v6');
   assert.strictEqual(C.dcKey('v6', 'hlp'), 'v6t');
-  assert.strictEqual(C.dcKey('v6', 'lpf'), null);
+  assert.strictEqual(C.dcKey('v6', 'lpf'), 'lpf');   // fidelity: the same grade on both forms
+  const withPlan = d.obs[d.obs.length - 1].slice(); withPlan[10] = 30; withPlan[11] = 40;   // v6 lesson, lp_fidelity 75% -> 30/40
+  assert.deepStrictEqual(C.impactVal(withPlan, 'lpf', 117), [30, 40]);
   assert.strictEqual(C.dcForm(C.rollup(P, { from: 0, to: 30 }).all.ficoD), 'old');
 });

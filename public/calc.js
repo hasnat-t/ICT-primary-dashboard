@@ -19,8 +19,10 @@
   const TSK_V2 = [32];
   const TSK_V3 = [20, 24, 28];
   // Digital Coach moved to FICO v6 on 26 Nov 2026 (framework fico17_v6): three new sections, the teacher (out of 20, or 16
-  // when an item does not apply), the children (8) and the subject (16), no lesson-plan fidelity. A new scale, so kept as
+  // when an item does not apply), the children (8) and the subject (16). A new scale, so kept as
   // sections of their own and never pooled with the old ones. DC only: v6 coach visits are on the HITL tab (data.hm).
+  // Lesson-plan fidelity is the same grade on both forms (v6: lp_fidelity.fidelity_pct, put in the lpf fields by the SQL as
+  // pct x 0.4 of 40), so it stays one unbroken section.
   const V6_DC = ['v6t', 'v6c', 'v6s'];
   const V6_DC_FROM = '2026-11-26';
   const SECTIONS = ['lpf', 'tsk3', 'tsk2', 'hlp', 'se', ...V6_DC];
@@ -91,8 +93,8 @@
     return m ? [s, m] : null;
   }
   // Old section -> its FICO v6 counterpart for Digital Coach (owner 2026-12-02): teaching practices -> the teacher,
-  // student engagement -> the children, subject knowledge -> the subject; lesson-plan fidelity has none.
-  const DC_V6_OF = { hlp: 'v6t', se: 'v6c', tsk3: 'v6s' };
+  // student engagement -> the children, subject knowledge -> the subject; lesson-plan fidelity is the same on both forms.
+  const DC_V6_OF = { hlp: 'v6t', se: 'v6c', tsk3: 'v6s', lpf: 'lpf' };
   // Which form a view of DC scores should show: the one with more scored DC lessons in it (f = a group's ficoD).
   // Views that compare groups decide once for the whole view, so every row is on the same scale.
   function dcForm(f) { return f && f.v6t && f.v6t[2] > f.hlp[2] ? 'v6' : 'old'; }
@@ -514,12 +516,13 @@
   const IMPACT_SEC = ['cp', 'hlp', 'se', 'tsk3', 'lpf'];
   const IMPACT_LABEL = { cp: 'Classroom practice (teaching practices + student engagement)', hlp: 'Teaching practices', se: 'Student engagement', tsk3: 'Subject knowledge (FICO v3)', lpf: 'Lesson-plan fidelity' };
   // From 26 Nov a DC lesson is scored on FICO v6 instead (V6_DC_FROM): its counterpart is used (cp = the teacher + the
-  // children; no lesson-plan fidelity), and coachImpact never compares windows that cross that day.
+  // children; lesson-plan fidelity is unchanged), and coachImpact never compares windows that cross that day (except fidelity).
   function impactVal(r, sec, v6From = Infinity) {
     if (r[1] >= v6From) {
       const v = (i) => { const a = r[16 + 2 * i], b = r[17 + 2 * i]; return a !== null && a !== undefined && b > 0 ? [a, b] : null; };
       const t = v(0), c = v(1);
       if (sec === 'cp') return t && c ? [t[0] + c[0], t[1] + c[1]] : null;
+      if (sec === 'lpf') { const [lS, lM] = [r[10], r[11]]; return lS !== null && lS !== undefined && MAX_OK.lpf.includes(lM) ? [lS, lM] : null; }
       return sec === 'hlp' ? t : sec === 'se' ? c : sec === 'tsk3' ? v(2) : null;
     }
     const [tS, tM, hS, hM, sS, sM, lS, lM] = r.slice(4);
@@ -579,7 +582,7 @@
     if (P.impactMemo.has(key)) return P.impactMemo.get(key);
     const { dc, visits } = impactIndex(P, sec);
     const v6From = dateToDay(data.window_start, V6_DC_FROM);
-    const crosses = (lo, hi) => lo < v6From && hi >= v6From;   // a stretch with DC lessons on both FICO forms
+    const crosses = (lo, hi) => sec !== 'lpf' && lo < v6From && hi >= v6From;   // a stretch with DC lessons on both FICO forms (fidelity is the same on both)
     const secOf = (ti) => data.schools[data.teachers[ti].s].sector;
     const bySector = new Map();
     data.teachers.forEach((t, ti) => { const k = data.schools[t.s].sector; if (!bySector.has(k)) bySector.set(k, []); bySector.get(k).push(ti); });

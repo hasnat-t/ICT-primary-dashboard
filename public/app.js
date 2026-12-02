@@ -795,7 +795,7 @@
 
   // DC observations by lesson subject and by the teacher's roster grade, with section scores side by side.
   const DC_SECS_OLD = [['hlp', 'Teaching practices'], ['se', 'Student engagement'], ['tsk3', 'Subject knowledge'], ['lpf', 'Lesson-plan fidelity']];
-  const DC_SECS_V6 = [['v6t', 'The teacher (FICO v6)'], ['v6c', 'The children (FICO v6)'], ['v6s', 'The subject (FICO v6)']];
+  const DC_SECS_V6 = [['v6t', 'The teacher (FICO v6)'], ['v6c', 'The children (FICO v6)'], ['v6s', 'The subject (FICO v6)'], ['lpf', 'Lesson-plan fidelity']];
   const DC_SECS = DC_SECS_OLD;
   const DC_MIN = 30;   // fewest lessons for a group to be ranked
   function dcAnalytics() {
@@ -813,7 +813,7 @@
       { k: 'teachers', label: 'Teachers', num: true, val: (r) => r.teachers, fmt: (r) => N(r.teachers) },
       ...DC_SECS.map(([k, l]) => ({ k, label: l, num: true, val: (r) => sp(r, k), fmt: (r) => sc(sp(r, k)) })),
     ];
-    const note = `Average DC score per FICO section · ${esc(scopeName())} · ${periodText()}. Subject knowledge is the v3 rubric (from 8 Sep) only: the earlier v2 scored every lesson on maths and science items, which makes subjects look unequal by design. Lesson-plan fidelity counts only lessons with a plan attached.${v6 ? ' <b>Digital Coach moved to FICO v6 on 26 Nov 2026</b>, so this period shows its three v6 sections (the teacher, the children, the subject; no lesson-plan fidelity), counting v6 lessons only.' : ''}`;
+    const note = `Average DC score per FICO section · ${esc(scopeName())} · ${periodText()}. Subject knowledge is the v3 rubric (from 8 Sep) only: the earlier v2 scored every lesson on maths and science items, which makes subjects look unequal by design. Lesson-plan fidelity counts only lessons with a plan attached.${v6 ? ' <b>Digital Coach moved to FICO v6 on 26 Nov 2026</b>, so this period shows its three v6 sections (the teacher, the children, the subject), counting v6 lessons only, plus lesson-plan fidelity, which is graded the same way on both forms.' : ''}`;
 
     // what stands out: best and weakest subject and grade per section, among groups with enough lessons
     const ranked = (arr, k) => arr.filter((r) => r.fico[k][2] >= DC_MIN && !/not recorded|Other|unknown/.test(r.key)).map((r) => ({ key: r.key, v: sp(r, k), n: r.fico[k][2] })).sort((a, b) => b.v - a.v);
@@ -2975,11 +2975,11 @@
     const ser = seriesNow();
     const odd = (a.odd ? `<p class="note warn">${N(a.odd)} section scores on an unexpected scale were left out.</p>` : '')
       + (S.to >= 104 ? '<p class="note warn"><b>The coach form changed on 13–16 Nov 2026 (FICO v6).</b> HITL section scores here are the old FICO form only, so from 16 Nov they cover very few coach visits. FICO v6 scores are on the <a href="#tab=hitl">HITL observations</a> tab (section FICO v6), kept apart because the two forms must not be compared.</p>' : '')
-      + (S.to >= Calc.dateToDay(S.data.window_start, Calc.V6_DC_FROM) ? '<p class="note warn"><b>Digital Coach moved to FICO v6 on 26 Nov 2026.</b> From that day DC lessons are scored on three new sections (the teacher, the children, the subject) and no longer on the old ones or on lesson-plan fidelity. The v6 sections have their own rows in the table above, on a different scale: never compare them with the old sections.</p>' : '');
+      + (S.to >= Calc.dateToDay(S.data.window_start, Calc.V6_DC_FROM) ? '<p class="note warn"><b>Digital Coach moved to FICO v6 on 26 Nov 2026.</b> From that day DC lessons are scored on three new sections (the teacher, the children, the subject) instead of the old ones. The v6 sections have their own rows in the table above, on a different scale: never compare them with the old sections. Lesson-plan fidelity is graded the same way on both forms, so it carries on in the same row.</p>' : '');
     return card('c-fico', `FICO section scores · ${scopeName()} · ${periodText()}`,
       'Score ÷ maximum, pooled over sessions. Digital Coach and coach visits are never pooled. <b>Subject knowledge changed on 8 Sep (FICO v3)</b>: subject items now count only when they apply, so the two versions are shown separately and must not be compared. Lesson-plan fidelity counts only lessons with a plan attached. n = sessions.',
       ficoBlock(a) + odd)
-      + card('c-fico-trend', 'Digital Coach section scores over time', 'Teaching practices, student engagement and lesson-plan fidelity (old form, to 25 Nov), and the FICO v6 total (teacher + children + subject, from 26 Nov, a new scale). Digital Coach only.',
+      + card('c-fico-trend', 'Digital Coach section scores over time', 'Teaching practices and student engagement (old form, to 25 Nov), the FICO v6 total (teacher + children + subject, from 26 Nov, a new scale), and lesson-plan fidelity (the same grade on both forms, unbroken). Digital Coach only.',
         chart(ser.map((g) => ({ label: bucketLabel(g), values: [...['hlp', 'se', 'lpf'].map((s) => fpct(g.ficoD[s])), v6Pooled(g.ficoD)] })),
           [{ name: 'Teaching practices', color: GREEN }, { name: 'Student engagement', color: NAVY }, { name: 'Lesson-plan fidelity', color: GREY }, { name: 'FICO v6 total', color: '#C2477A' }], 'line'), granSeg())
       + card('c-fico-t', `By ${level}`, 'Green edge = Digital Coach, grey edge = coach visits.', table('fico', [nameCol(level), COL.teachers, COL.dc, COL.hitl, ...ficoCols()], rows,
