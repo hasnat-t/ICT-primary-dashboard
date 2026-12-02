@@ -396,11 +396,13 @@
       body = { insight: say('plans', 'plans generated'), chart: chart(items((g) => [g.plans, g.taught]), [{ name: 'Plans generated', color: C1 }, { name: 'Plans taught, seen in DC', color: C2 }]), stats: stats('plans', 'plans generated', 'taught', 'plans taught') };
     } else {
       const d = full.map((g) => fpct(g.ficoD.hlp)).filter((x) => x !== null), h = full.map((g) => fpct(g.ficoH.hlp)).filter((x) => x !== null);
+      const d6 = full.map((g) => fpct(g.ficoD.v6t)).filter((x) => x !== null);   // DC on FICO v6 from 26 Nov: the teacher, a new scale
       const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
       const rng = (a) => (a.length ? `${P1(Math.min(...a))}–${P1(Math.max(...a))}` : '—');
       body = {
-        insight: d.length ? `Teaching practices: DC averages ${P1(avg(d))}${h.length ? ` and HITL ${P1(avg(h))}, ${Math.abs(avg(h) - avg(d)).toFixed(1)} points ${avg(h) >= avg(d) ? 'higher' : 'lower'}` : ''}.` : 'No scored observations in this period.',
-        chart: chart(items((g) => [fpct(g.ficoD.hlp), fpct(g.ficoH.hlp)]), [{ name: 'DC observations', color: C1 }, { name: 'HITL observations', color: C2 }], 'line'),
+        insight: (d.length ? `Teaching practices: DC averages ${P1(avg(d))}${h.length ? ` and HITL ${P1(avg(h))}, ${Math.abs(avg(h) - avg(d)).toFixed(1)} points ${avg(h) >= avg(d) ? 'higher' : 'lower'}` : ''}.` : d6.length ? '' : 'No scored observations in this period.')
+          + (d6.length ? `${d.length ? ' ' : ''}DC on FICO v6 (from 26 Nov, a new scale): “the teacher” averages ${P1(avg(d6))}.` : ''),
+        chart: chart(items((g) => [fpct(g.ficoD.hlp), fpct(g.ficoH.hlp), fpct(g.ficoD.v6t)]), [{ name: 'DC observations', color: C1 }, { name: 'HITL observations', color: C2 }, { name: 'DC, FICO v6: the teacher', color: '#C2477A' }], 'line'),
         stats: `<div class="stat"><span class="sl">DC, latest full ${unit}</span><span class="sv">${P1(d.length ? d[d.length - 1] : null)}</span><span class="ss">teaching practices score</span></div>
           <div class="stat"><span class="sl">HITL, latest full ${unit}</span><span class="sv">${P1(h.length ? h[h.length - 1] : null)}</span><span class="ss">teaching practices score</span></div>
           <div class="stat"><span class="sl">Range in period</span><span class="sv" style="font-size:22px">${rng(d)}</span><span class="ss">DC · HITL ${rng(h)}</span></div>`,
@@ -792,13 +794,18 @@
   }
 
   // DC observations by lesson subject and by the teacher's roster grade, with section scores side by side.
-  const DC_SECS = [['hlp', 'Teaching practices'], ['se', 'Student engagement'], ['tsk3', 'Subject knowledge'], ['lpf', 'Lesson-plan fidelity']];
+  const DC_SECS_OLD = [['hlp', 'Teaching practices'], ['se', 'Student engagement'], ['tsk3', 'Subject knowledge'], ['lpf', 'Lesson-plan fidelity']];
+  const DC_SECS_V6 = [['v6t', 'The teacher (FICO v6)'], ['v6c', 'The children (FICO v6)'], ['v6s', 'The subject (FICO v6)']];
+  const DC_SECS = DC_SECS_OLD;
   const DC_MIN = 30;   // fewest lessons for a group to be ranked
   function dcAnalytics() {
     const D = Calc.dcStats(S.P, sel());
     if (!D.n) return '';
     if (!D.hasSubj) return card('c-dcx', 'DC analytics by subject and grade', 'Updating now: the dashboard is refreshing after an update. This part appears by itself when it finishes.', '');
     const sp = (o, k) => (o.fico[k][2] ? fpct(o.fico[k]) : null);
+    // DC moved to FICO v6 on 26 Nov: the sections of the form with more lessons in this period (one form for every row)
+    const v6 = Calc.dcForm(D.fico) === 'v6';
+    const DC_SECS = v6 ? DC_SECS_V6 : DC_SECS_OLD;
     const cols = (what, share = true) => [
       { k: 'name', label: what, val: (r) => (r.ord !== undefined ? r.ord : r.key), fmt: (r) => esc(r.key) },
       { k: 'n', label: 'Lessons recorded', num: true, val: (r) => r.n, fmt: (r) => N(r.n) },
@@ -806,7 +813,7 @@
       { k: 'teachers', label: 'Teachers', num: true, val: (r) => r.teachers, fmt: (r) => N(r.teachers) },
       ...DC_SECS.map(([k, l]) => ({ k, label: l, num: true, val: (r) => sp(r, k), fmt: (r) => sc(sp(r, k)) })),
     ];
-    const note = `Average DC score per FICO section · ${esc(scopeName())} · ${periodText()}. Subject knowledge is the v3 rubric (from 8 Sep) only: the earlier v2 scored every lesson on maths and science items, which makes subjects look unequal by design. Lesson-plan fidelity counts only lessons with a plan attached.`;
+    const note = `Average DC score per FICO section · ${esc(scopeName())} · ${periodText()}. Subject knowledge is the v3 rubric (from 8 Sep) only: the earlier v2 scored every lesson on maths and science items, which makes subjects look unequal by design. Lesson-plan fidelity counts only lessons with a plan attached.${v6 ? ' <b>Digital Coach moved to FICO v6 on 26 Nov 2026</b>, so this period shows its three v6 sections (the teacher, the children, the subject; no lesson-plan fidelity), counting v6 lessons only.' : ''}`;
 
     // what stands out: best and weakest subject and grade per section, among groups with enough lessons
     const ranked = (arr, k) => arr.filter((r) => r.fico[k][2] >= DC_MIN && !/not recorded|Other|unknown/.test(r.key)).map((r) => ({ key: r.key, v: sp(r, k), n: r.fico[k][2] })).sort((a, b) => b.v - a.v);
@@ -826,7 +833,7 @@
     </ul><p class="note">Ranked only where a subject or grade has at least ${DC_MIN} scored lessons.</p>`;
 
     // grade x subject heatmap: lessons recorded, or one section's average score
-    const view = S.dview || 'n';
+    const view = DC_SECS.some(([k]) => k === S.dview) ? S.dview : 'n';
     const subs = D.subjects.map((r) => r.key);
     const mx = Math.max(1, ...[...D.cells.values()].map((c) => c.n));
     const cell = (o) => {
@@ -1305,10 +1312,12 @@
   function viewSpotlight(R) {
     const lens = S.slens || 'tools';
     const share = (a, b) => (b ? (100 * a) / b : 0);
-    const practice = (f, min) => (f.hlp[2] >= min && f.se[2] >= min ? (fpct(f.hlp) + fpct(f.se)) / 2 : null);
+    // DC from 26 Nov is FICO v6: the view uses the form with more scored lessons in it, the same for every row
+    const v6 = lens === 'dc' && Calc.dcForm(R.all.ficoD) === 'v6', [pk1, pk2] = v6 ? ['v6t', 'v6c'] : ['hlp', 'se'];
+    const practice = (f, min) => (f[pk1][2] >= min && f[pk2][2] >= min ? (fpct(f[pk1]) + fpct(f[pk2])) / 2 : null);
     const LENS = {
       tools: { label: 'Using the tools', short: 'using the tools', note: `<b>Schools</b>: the average of four shares of primary teachers — used a grade 1–5 lesson plan, recorded a DC lesson, had children take a lesson quiz, generated an exam paper (schools with at least ${SPOT_MIN.school} primary teachers). <b>Teachers</b>: how many of those four tools they used, then how much (plans + DC lessons + quiz sittings + exams).` },
-      dc: { label: 'Classroom practice (Digital Coach)', short: 'classroom practice (Digital Coach)', note: `Average of the Teaching practices and Student engagement FICO scores from Digital Coach lessons. Schools need at least ${SPOT_MIN.schoolObs} scored lessons, teachers at least ${SPOT_MIN.teacherObs}.` },
+      dc: { label: 'Classroom practice (Digital Coach)', short: 'classroom practice (Digital Coach)', note: `${v6 ? 'Average of the FICO v6 <b>The teacher</b> and <b>The children</b> scores from Digital Coach lessons (Digital Coach moved to FICO v6 on 26 Nov 2026; earlier lessons in this period are on the old form and left out).' : 'Average of the Teaching practices and Student engagement FICO scores from Digital Coach lessons.'} Schools need at least ${SPOT_MIN.schoolObs} scored lessons, teachers at least ${SPOT_MIN.teacherObs}.` },
       hitl: { label: 'Classroom practice (HITL)', short: 'classroom practice (HITL)', note: `Average of the Teaching practices and Student engagement FICO scores from coaches' HITL observations. Schools need at least ${SPOT_MIN.schoolObs} scored observations, teachers at least ${SPOT_MIN.teacherObs}. Never mixed with Digital Coach scores.` },
     };
     const schools = [...R.schools.values()].map((g) => {
@@ -1316,14 +1325,14 @@
       const parts = [share(g.g15, g.teachers), share(g.dcT, g.teachers), share(g.quizLT, g.teachers), share(g.exT, g.teachers)];
       const score = lens === 'tools' ? (g.teachers >= SPOT_MIN.school ? parts.reduce((a, b) => a + b, 0) / 4 : null)
         : practice(lens === 'dc' ? g.ficoD : g.ficoH, SPOT_MIN.schoolObs);
-      return { key: g.s, name: Sx.name, sector: Sx.sector, teachers: g.teachers, score, parts, n: lens === 'dc' ? g.ficoD.hlp[2] : lens === 'hitl' ? g.ficoH.hlp[2] : g.teachers };
+      return { key: g.s, name: Sx.name, sector: Sx.sector, teachers: g.teachers, score, parts, n: lens === 'dc' ? g.ficoD[pk1][2] : lens === 'hitl' ? g.ficoH.hlp[2] : g.teachers };
     }).filter((x) => x.score !== null);
     const teachers = R.teachers.map((t) => {
       const tools = (t.g15 ? 1 : 0) + (t.dc ? 1 : 0) + (t.sitL ? 1 : 0) + (t.exOk ? 1 : 0);
       const volume = t.plans + t.dc + t.sitL + t.exOk;
       const score = lens === 'tools' ? tools + Math.min(volume, 9999) / 10000 : practice(lens === 'dc' ? t.ficoD : t.ficoH, SPOT_MIN.teacherObs);
       return { key: t.i, name: t.name, school: S.data.schools[t.s].name, sector: S.data.schools[t.s].sector, tools, volume, score, t,
-        n: lens === 'dc' ? t.ficoD.hlp[2] : lens === 'hitl' ? t.ficoH.hlp[2] : volume };
+        n: lens === 'dc' ? t.ficoD[pk1][2] : lens === 'hitl' ? t.ficoH.hlp[2] : volume };
     }).filter((x) => x.score !== null);
     const top = (arr, k) => arr.slice().sort((a, b) => b.score - a.score || b.n - a.n).slice(0, k);
     const low = (arr, k) => arr.slice().sort((a, b) => a.score - b.score || b.n - a.n).slice(0, k);
@@ -1542,7 +1551,7 @@
     progress: { label: 'Great progress', title: { teacher: 'Great Progress', school: 'Great Progress' },
       msg: { teacher: 'Your progress has been wonderful to see. Keep going — your students are lucky to have you!', school: 'Your school’s progress has been wonderful to see. Keep up the great work together!' } },
   };
-  const CARD_FICO = { hlp: 'teaching practices', se: 'student engagement', tsk3: 'subject knowledge', lpf: 'lesson-plan fidelity' };
+  const CARD_FICO = { hlp: 'teaching practices', se: 'student engagement', tsk3: 'subject knowledge', lpf: 'lesson-plan fidelity', v6t: 'the teacher (FICO v6)', v6c: 'the children (FICO v6)', v6s: 'the subject (FICO v6)' };
   const CARD_MAX = 6;
   let temuImg = null;
   const cardState = () => (S.card = S.card || { mode: 'card', kind: 'teacher', si: '', ti: '', design: 'star', temu: true, picks: null, pickFor: '', msg: '', from: '', title: '',
@@ -1709,7 +1718,7 @@
     ['dc', 'Digital Coach recordings', 'Digital Coach observations'], ['hitl', 'Coach observations (HITL)', 'coach observations'], ['made', 'Quizzes made', 'quizzes made'],
     ['kidsL', 'Children who took quizzes', 'children quizzed'], ['exOk', 'Exam papers', 'exam papers'], ['mods', 'Training modules (all time)', 'training modules'],
     ['lpDays', 'Days a plan was used', 'days with a plan'], ['hitlC', 'Coach debriefs', 'debriefs'], ['fde', 'FDE board papers (grade 5)', 'FDE papers']];
-  const POSTER_FICO = [['lpf', 'Lesson plan fidelity'], ['tsk3', 'Subject knowledge'], ['hlp', 'Teaching practices'], ['se', 'Student engagement']];
+  const POSTER_FICO = [['lpf', 'Lesson plan fidelity'], ['tsk3', 'Subject knowledge'], ['hlp', 'Teaching practices'], ['se', 'Student engagement'], ['v6t', 'The teacher (FICO v6)'], ['v6c', 'The children (FICO v6)'], ['v6s', 'The subject (FICO v6)']];
   const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   function longRange(from, to) {
     const [ya, ma, da] = iso(from).split('-').map(Number), [yb, mb, db] = iso(to).split('-').map(Number);
@@ -2503,6 +2512,7 @@
       : 'Not enough visits with recordings before and after to tell yet. Try a longer period or All ICT.')
       : I.visitsIn && I.tooRecent === I.visitsIn ? `All ${N(I.visitsIn)} coach visits in this period are from the last ${w} days, so their ${esc(wt)} “after” has not happened yet. Pick a longer period.`
       : !I.visitsIn ? 'No coach visits in this period. Pick a longer period.'
+      : I.crossForm && I.crossForm + I.tooRecent + I.noDc === I.visitsIn ? `Digital Coach moved to FICO v6 on 26 Nov 2026, a new scale, so a visit whose ${esc(wt)} before and after fall on different forms cannot be compared. Visits from ${w} days after 26 Nov will count. Pick an earlier period for the old form.`
       : 'No coach visits in this selection have Digital Coach recordings both before and after. Try a longer period or All ICT.';
     const widen = !A.nNet && S.preset !== 'all' ? ` <button type="button" class="im-wide" data-preset-all="1">Show since 1 Aug</button>` : '';
     const hero = `<div class="im-hero ${vk}">
@@ -2516,7 +2526,7 @@
       <div class="im-res"><span class="im-badge ${vk}">${esc(vl)}</span><div class="im-net">${pts(A.net, 2)}<small> points</small></div><div class="im-rng">coaching effect${lo === null ? '' : ` · 95% range ${pts(lo, 2)} to ${pts(hi, 2)}`}</div></div>
     </div>
     <p class="im-say">${say}${widen}</p>
-    <div class="im-cnt"><span><b>${N(A.nNet)}</b> visits compared</span><span><b>${N(A.teachers)}</b> teachers</span><span><b>${N(I.visitsIn)}</b> coach visits in this period</span><span title="Visits in the last ${w} days have no ‘after’ yet"><b>${N(I.tooRecent)}</b> too recent</span><span title="The teacher made no Digital Coach recording on one side of the visit (or the visit was in the first ${w} days)"><b>${N(I.noDc)}</b> without recordings both sides</span></div>`;
+    <div class="im-cnt"><span><b>${N(A.nNet)}</b> visits compared</span><span><b>${N(A.teachers)}</b> teachers</span><span><b>${N(I.visitsIn)}</b> coach visits in this period</span><span title="Visits in the last ${w} days have no ‘after’ yet"><b>${N(I.tooRecent)}</b> too recent</span><span title="The teacher made no Digital Coach recording on one side of the visit (or the visit was in the first ${w} days)"><b>${N(I.noDc)}</b> without recordings both sides</span>${I.crossForm ? `<span title="Digital Coach moved to FICO v6 on 26 Nov 2026, a new scale: a visit whose before and after fall on different forms cannot be compared"><b>${N(I.crossForm)}</b> across the 26 Nov form change</span>` : ''}</div>`;
     const head = card('c-im', `Does coaching work? · ${scopeName()}`,
       `Each coach (HITL) visit compared with the teacher’s <b>own Digital Coach lessons</b> — scored by the AI, not by the coach — in the ${esc(wt)} before and after the visit, against similar teachers who had no visit at that time. ${esc(I.label)}. Provisional: owner-defined method, see “How this is worked out” below. The period picks the visits; the sector and school filters apply.`,
       hero, controls);
@@ -2808,11 +2818,12 @@
   function learningVsTeaching(E) {
     const T = Calc.rollup(S.P, { ...sel(), from: 0, to: S.data.today });
     const sp = (g, k, f) => (g && g[f][k][2] ? fpct(g[f][k]) : null);
+    const dcf = Calc.dcForm(T.all.ficoD), dk = (k) => Calc.dcKey(dcf, k);   // DC on the form with more lessons (FICO v6 from 26 Nov)
     const share = (a, b) => (b ? (100 * a) / b : null);
     const pc = (v) => (v === null || v === undefined ? '<span class="dim">—</span>' : P1(v));
     const rowOf = (key, name, eg, g) => ({ key, name, children: eg.children,
       urF: share(eg.ur.bands[3], eg.ur.scored), urC: share(eg.ur.compMet, eg.ur.compScored), ma: share(eg.maths.met, eg.maths.scored),
-      lp: g ? share(g.g15, g.teachers) : null, dcP: sp(g, 'hlp', 'ficoD'), hitlP: sp(g, 'hlp', 'ficoH'), dcE: sp(g, 'se', 'ficoD') });
+      lp: g ? share(g.g15, g.teachers) : null, dcP: sp(g, dk('hlp'), 'ficoD'), hitlP: sp(g, 'hlp', 'ficoH'), dcE: sp(g, dk('se'), 'ficoD') });
     const sectors = E.sectors.filter((x) => !x.masked).map((x) => rowOf(x.key, x.key, x, T.sectors.get(x.key)));
     const schools = (E.schoolRows || []).map((x) => rowOf(x.key, S.data.schools[x.key].name, x, T.schools.get(x.key)));
     const cols = (what) => [
@@ -2822,9 +2833,9 @@
       { k: 'urC', label: 'Urdu: reads with understanding', num: true, val: (r) => r.urC, fmt: (r) => pc(r.urC) },
       { k: 'ma', label: 'Maths: every benchmark', num: true, val: (r) => r.ma, fmt: (r) => pc(r.ma) },
       { k: 'lp', label: 'LP reach', num: true, title: 'Since 1 Aug', val: (r) => r.lp, fmt: (r) => cov(r.lp) },
-      { k: 'dcP', label: 'Teaching practices (DC)', num: true, val: (r) => r.dcP, fmt: (r) => sc(r.dcP) },
+      { k: 'dcP', label: dcf === 'v6' ? 'The teacher (DC, FICO v6)' : 'Teaching practices (DC)', num: true, val: (r) => r.dcP, fmt: (r) => sc(r.dcP) },
       { k: 'hitlP', label: 'Teaching practices (HITL)', num: true, val: (r) => r.hitlP, fmt: (r) => sc(r.hitlP) },
-      { k: 'dcE', label: 'Student engagement (DC)', num: true, val: (r) => r.dcE, fmt: (r) => sc(r.dcE) },
+      { k: 'dcE', label: dcf === 'v6' ? 'The children (DC, FICO v6)' : 'Student engagement (DC)', num: true, val: (r) => r.dcE, fmt: (r) => sc(r.dcE) },
     ];
     // Pearson correlation across schools, only when there are enough of them to say anything
     const corr = (xs, ys) => {
@@ -2835,7 +2846,7 @@
       return sxx && syy ? { r: sxy / Math.sqrt(sxx * syy), n: p.length } : null;
     };
     const words = (c) => (Math.abs(c.r) < 0.2 ? 'no clear link' : `${Math.abs(c.r) < 0.4 ? 'a weak' : Math.abs(c.r) < 0.6 ? 'a moderate' : 'a strong'} ${c.r > 0 ? 'positive' : 'negative'} link`);
-    const pairs = [['HITL teaching practices', 'hitlP'], ['DC teaching practices', 'dcP'], ['LP reach', 'lp']]
+    const pairs = [['HITL teaching practices', 'hitlP'], [dcf === 'v6' ? 'DC “the teacher” (FICO v6)' : 'DC teaching practices', 'dcP'], ['LP reach', 'lp']]
       .map(([l, k]) => [l, corr(schools.map((x) => x.urF), schools.map((x) => x[k]))]).filter(([, c]) => c);
     const corrText = pairs.length ? `<ul class="facts">${pairs.map(([l, c]) => `<li>Urdu fluency and ${esc(l)}: ${words(c)} across ${N(c.n)} schools (r = ${c.r.toFixed(2)}).</li>`).join('')}</ul>`
       : `<p class="note">${schools.length < 8 ? `Only ${N(schools.length)} school${schools.length === 1 ? ' has' : 's have'} 5 or more tested children so far — too few to say whether better teaching goes with better reading. This fills in as testing continues.` : 'Not enough scored results yet to compare.'}</p>`;
@@ -2885,6 +2896,7 @@
     const prevSec = (k) => (P ? P.sectors.get(k) : null);
     const secRows = [...R.sectors.entries()].map(([k, g]) => ({ key: k, g, p: prevSec(k) }));
     const sp = (g, s, f) => (g && g[f][s][2] ? fpct(g[f][s]) : null);
+    const rdk = Calc.dcKey(Calc.dcForm(a.ficoD), 'hlp');   // DC on the form with more lessons in the month (FICO v6 from 26 Nov)
     const cell = (cv, pv) => `${cov(cv)}${pv !== null && pv !== undefined && cv !== null ? ` ${dPts(cv, pv)}` : ''}`;
     const secCols = [
       { k: 'name', label: 'Sector', val: (r) => r.key, fmt: (r) => esc(r.key) },
@@ -2892,7 +2904,7 @@
       { k: 'lp', label: 'LP reach', num: true, val: (r) => share(r.g.g15, r.g.teachers), fmt: (r) => cell(share(r.g.g15, r.g.teachers), r.p ? share(r.p.g15, r.p.teachers) : null) },
       { k: 'dc', label: 'DC coverage', num: true, val: (r) => share(r.g.dcT, r.g.teachers), fmt: (r) => cell(share(r.g.dcT, r.g.teachers), r.p ? share(r.p.dcT, r.p.teachers) : null) },
       { k: 'hitl', label: 'HITL coverage', num: true, val: (r) => share(r.g.hitlT, r.g.teachers), fmt: (r) => cell(share(r.g.hitlT, r.g.teachers), r.p ? share(r.p.hitlT, r.p.teachers) : null) },
-      { k: 'dcp', label: 'Teaching practices (DC)', num: true, val: (r) => sp(r.g, 'hlp', 'ficoD'), fmt: (r) => sc(sp(r.g, 'hlp', 'ficoD')) },
+      { k: 'dcp', label: rdk === 'v6t' ? 'The teacher (DC, FICO v6)' : 'Teaching practices (DC)', num: true, val: (r) => sp(r.g, rdk, 'ficoD'), fmt: (r) => sc(sp(r.g, rdk, 'ficoD')) },
       { k: 'hp', label: 'Teaching practices (HITL)', num: true, val: (r) => sp(r.g, 'hlp', 'ficoH'), fmt: (r) => sc(sp(r.g, 'hlp', 'ficoH')) },
     ];
     const fico = ficoBlock(a);
@@ -3213,10 +3225,10 @@
       + card('c-a1', 'Teachers who generated a lesson plan', '', chart(items((g) => [g.teachersWithPlan]), [{ name: 'Teachers', color: GREEN }]), granSeg())
       + card('c-a2', 'Plans taught', 'DC observations with one of the teacher&#39;s recent Rumi plans attached (provisional).', chart(items((g) => [g.taught]), [{ name: 'Plans taught', color: NAVY }]), granSeg())
       + card('c-a3', 'Classroom observations', 'DC and HITL observations side by side, never added.', chart(items((g) => [g.dc, g.hitl]), [{ name: 'DC observations', color: GREEN }, { name: 'HITL observations', color: NAVY }]), granSeg())
-      + card('c-a4', 'Teaching practices score', 'FICO section C, score ÷ maximum.', chart(items((g) => [fpct(g.ficoD.hlp), fpct(g.ficoH.hlp)]), [{ name: 'DC observations', color: GREEN }, { name: 'HITL observations', color: NAVY }], 'line'), granSeg())
-      + card('c-a5', 'Subject knowledge score', 'FICO v2 to 7 Sep and v3 from 8 Sep are different measures: two lines, never one.',
-        chart(items((g) => [fpct(g.ficoD.tsk2), fpct(g.ficoD.tsk3), fpct(g.ficoH.tsk2), fpct(g.ficoH.tsk3)]),
-          [{ name: 'DC v2', color: SOFT }, { name: 'DC v3', color: GREEN }, { name: 'HITL v2', color: GREY }, { name: 'HITL v3', color: NAVY }], 'line'), granSeg())
+      + card('c-a4', 'Teaching practices score', 'FICO section C, score ÷ maximum. Digital Coach moved to FICO v6 on 26 Nov 2026: from then its counterpart, “the teacher”, is its own line on a new scale — never read it as a continuation.', chart(items((g) => [fpct(g.ficoD.hlp), fpct(g.ficoH.hlp), fpct(g.ficoD.v6t)]), [{ name: 'DC observations', color: GREEN }, { name: 'HITL observations', color: NAVY }, { name: 'DC, FICO v6: the teacher', color: '#C2477A' }], 'line'), granSeg())
+      + card('c-a5', 'Subject knowledge score', 'FICO v2 to 7 Sep, v3 from 8 Sep and, for Digital Coach, v6 “the subject” from 26 Nov are different measures: separate lines, never one.',
+        chart(items((g) => [fpct(g.ficoD.tsk2), fpct(g.ficoD.tsk3), fpct(g.ficoH.tsk2), fpct(g.ficoH.tsk3), fpct(g.ficoD.v6s)]),
+          [{ name: 'DC v2', color: SOFT }, { name: 'DC v3', color: GREEN }, { name: 'HITL v2', color: GREY }, { name: 'HITL v3', color: NAVY }, { name: 'DC v6: the subject', color: '#C2477A' }], 'line'), granSeg())
       + card('c-a7', 'Exam generator', 'Exams generated by the exam generator, and the teachers who generated one.', chart(items((g) => [g.exOk, g.teachersEx]), [{ name: 'Exams generated', color: NAVY }, { name: 'Teachers with a paper', color: GREEN }]), granSeg())
       + card('c-a6', 'Quizzes', 'Children are distinct within each day, week or month.', chart(items((g) => [g.made, g.kidsL]), [{ name: 'Quizzes made', color: NAVY }, { name: 'Children (lesson quizzes)', color: GREEN }]), granSeg())
       + `</div>`;
@@ -3947,7 +3959,7 @@
     // scaled to the best in scope, plus DC teaching practices when scored, averaged.
     thanks() {
       const R = Calc.rollup(S.P, sel());
-      const rows = R.teachers.map((t) => { const g = Calc.asGroup(t); const tp = g.ficoD.hlp && g.ficoD.hlp[2] ? fpct(g.ficoD.hlp) : null; return { ti: t.i, name: t.name, school: S.data.schools[t.s].name, g, tp }; });
+      const rows = R.teachers.map((t) => { const g = Calc.asGroup(t); const tk = Calc.dcKey(Calc.dcForm(g.ficoD), 'hlp'), tp = g.ficoD[tk] && g.ficoD[tk][2] ? fpct(g.ficoD[tk]) : null; return { ti: t.i, name: t.name, school: S.data.schools[t.s].name, g, tp }; });
       const keys = ['plans', 'dc', 'made', 'exOk'], max = Object.fromEntries(keys.map((k) => [k, Math.max(0, ...rows.map((r) => r.g[k] || 0))]));
       for (const r of rows) { const parts = keys.map((k) => (max[k] ? (r.g[k] || 0) / max[k] : 0)); if (r.tp !== null) parts.push(r.tp / 100); r.score = parts.reduce((a, b) => a + b, 0) / parts.length; }
       const why = (r) => [[r.g.plans, 'lesson plan'], [r.g.dc, 'DC recording'], [r.g.made, 'quiz'], [r.g.exOk, 'exam paper']].filter(([n]) => n > 0)

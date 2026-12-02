@@ -90,6 +90,13 @@
     for (let i = 0; i < 3; i++) { const a = r[16 + 2 * i], b = r[17 + 2 * i]; if (a !== null && a !== undefined && b > 0) { s += a; m += b; } }
     return m ? [s, m] : null;
   }
+  // Old section -> its FICO v6 counterpart for Digital Coach (owner 2026-12-02): teaching practices -> the teacher,
+  // student engagement -> the children, subject knowledge -> the subject; lesson-plan fidelity has none.
+  const DC_V6_OF = { hlp: 'v6t', se: 'v6c', tsk3: 'v6s' };
+  // Which form a view of DC scores should show: the one with more scored DC lessons in it (f = a group's ficoD).
+  // Views that compare groups decide once for the whole view, so every row is on the same scale.
+  function dcForm(f) { return f && f.v6t && f.v6t[2] > f.hlp[2] ? 'v6' : 'old'; }
+  function dcKey(form, k) { return form === 'v6' ? DC_V6_OF[k] || null : k; }
   function mergeFico(a, b) { for (const s of SECTIONS) for (let i = 0; i < 3; i++) a[s][i] += b[s][i]; }
   const pct = (f) => (f[1] ? (100 * f[0]) / f[1] : null);
 
@@ -506,7 +513,15 @@
   // narrow when a teacher is visited often). DC and HITL scores are never pooled: HITL is only the event.
   const IMPACT_SEC = ['cp', 'hlp', 'se', 'tsk3', 'lpf'];
   const IMPACT_LABEL = { cp: 'Classroom practice (teaching practices + student engagement)', hlp: 'Teaching practices', se: 'Student engagement', tsk3: 'Subject knowledge (FICO v3)', lpf: 'Lesson-plan fidelity' };
-  function impactVal(r, sec) {
+  // From 26 Nov a DC lesson is scored on FICO v6 instead (V6_DC_FROM): its counterpart is used (cp = the teacher + the
+  // children; no lesson-plan fidelity), and coachImpact never compares windows that cross that day.
+  function impactVal(r, sec, v6From = Infinity) {
+    if (r[1] >= v6From) {
+      const v = (i) => { const a = r[16 + 2 * i], b = r[17 + 2 * i]; return a !== null && a !== undefined && b > 0 ? [a, b] : null; };
+      const t = v(0), c = v(1);
+      if (sec === 'cp') return t && c ? [t[0] + c[0], t[1] + c[1]] : null;
+      return sec === 'hlp' ? t : sec === 'se' ? c : sec === 'tsk3' ? v(2) : null;
+    }
     const [tS, tM, hS, hM, sS, sM, lS, lM] = r.slice(4);
     const ok = (k, v, m) => v !== null && v !== undefined && m && MAX_OK[k].includes(m);
     if (sec === 'cp') return ok('hlp', hS, hM) && ok('se', sS, sM) ? [hS + sS, hM + sM] : null;
@@ -522,12 +537,12 @@
   function impactIndex(P, sec) {
     P.impactIx = P.impactIx || {};
     if (P.impactIx[sec]) return P.impactIx[sec];
-    const nT = P.data.teachers.length, dc = new Array(nT), visits = new Array(nT);
+    const nT = P.data.teachers.length, dc = new Array(nT), visits = new Array(nT), v6From = dateToDay(P.data.window_start, V6_DC_FROM);
     for (let ti = 0; ti < nT; ti++) {
       const d = [], v = [];
       for (const r of P.obs[ti]) {
         if (r[2] === 'H') v.push([r[1], r[14] || '', r[3]]);
-        else { const x = impactVal(r, sec); if (x) d.push([r[1], x[0], x[1]]); }
+        else { const x = impactVal(r, sec, v6From); if (x) d.push([r[1], x[0], x[1]]); }
       }
       d.sort((a, b) => a[0] - b[0]); v.sort((a, b) => a[0] - b[0]);
       const days = d.map((x) => x[0]), cs = [0], cm = [0];
@@ -563,6 +578,8 @@
     P.impactMemo = P.impactMemo || new Map();
     if (P.impactMemo.has(key)) return P.impactMemo.get(key);
     const { dc, visits } = impactIndex(P, sec);
+    const v6From = dateToDay(data.window_start, V6_DC_FROM);
+    const crosses = (lo, hi) => lo < v6From && hi >= v6From;   // a stretch with DC lessons on both FICO forms
     const secOf = (ti) => data.schools[data.teachers[ti].s].sector;
     const bySector = new Map();
     data.teachers.forEach((t, ti) => { const k = data.schools[t.s].sector; if (!bySector.has(k)) bySector.set(k, []); bySector.get(k).push(ti); });
@@ -594,7 +611,7 @@
       return true;
     };
     const pairs = [];
-    let visitsIn = 0, tooRecent = 0, noDc = 0;
+    let visitsIn = 0, tooRecent = 0, noDc = 0, crossForm = 0;
     for (let ti = 0; ti < data.teachers.length; ti++) {
       if (!inScope(ti)) continue;
       visits[ti].list.forEach(([day, coach, stage], i) => {
@@ -602,6 +619,7 @@
         visitsIn++;
         if (day > data.today - w) { tooRecent++; return; }
         if (day < w) { noDc++; return; }
+        if (crosses(day - w, day + w)) { crossForm++; return; }
         const b = impactWin(dc[ti], day - w, day - 1), a = impactWin(dc[ti], day + 1, day + w);
         if (!b || !a) { noDc++; return; }
         pairs.push({ ti, s: data.teachers[ti].s, sector: secOf(ti), day, coach, stage, nth: i + 1, before: b.p, after: a.p, gain: a.p - b.p, ctrl: ctrlOf(secOf(ti), day, startBand(b.p)) });
@@ -616,6 +634,7 @@
       if (!inScope(ti) || !visits[ti].days.length) continue;
       const f = visits[ti].days[0];
       if (f < opts.from || f > opts.to) continue;
+      if (crosses(f - 28, Math.min(f + 63, data.today))) continue;
       const D = dc[ti];
       if (!impactWin(D, f - 28, f - 1) || !impactWin(D, f + 1, f + 63)) continue;
       for (const wk of weeks) {
@@ -625,7 +644,7 @@
         if (x) { wk.sum += x.p; wk.n++; }
       }
     }
-    const out = { w, sec, label: IMPACT_LABEL[sec], visitsIn, tooRecent, noDc, all: impactSummary(pairs), pairs,
+    const out = { w, sec, label: IMPACT_LABEL[sec], visitsIn, tooRecent, noDc, crossForm, all: impactSummary(pairs), pairs,
       sectors: group((x) => x.sector), schools: group((x) => x.s), coaches: group((x) => x.coach),
       nth: group((x) => Math.min(x.nth, 3)), debrief: group((x) => (x.stage === 'C' ? 'C' : 'N')), start: group((x) => startBand(x.before)),
       weeks: weeks.map((x) => ({ k: x.k, p: x.n ? x.sum / x.n : null, n: x.n })), lastDay: data.today - w };
@@ -644,7 +663,7 @@
     dc: { label: 'DC coverage', week: 'of teachers recorded a Digital Coach lesson in the week', period: 'of teachers recorded a Digital Coach lesson at least once in the target period', short: 'teachers recording a DC lesson' },
     hitl: { label: 'HITL coverage', week: 'of teachers observed by a coach in the week', period: 'of teachers observed by a coach at least once in the target period', short: 'teachers observed by a coach' },
     ex: { label: 'Exam generator use', week: 'of teachers who got an exam paper in the week', period: 'of teachers who got an exam paper at least once in the target period', short: 'teachers getting an exam paper' },
-    dcfico: { label: 'DC classroom practice', week: 'average DC score (teaching practices + student engagement) in the week', period: 'average DC score (teaching practices + student engagement) over the target period', short: 'average Digital Coach classroom-practice score', score: true },
+    dcfico: { label: 'DC classroom practice', week: 'average DC score (teaching practices + student engagement; FICO v6 from 26 Nov: the teacher + the children) in the week', period: 'average DC score (teaching practices + student engagement; FICO v6 from 26 Nov: the teacher + the children) over the target period', short: 'average Digital Coach classroom-practice score', score: true },
   };
   // opts: { sector, school }; how: { mode: 'week' | 'period', from: start day (period mode; default 0), to: end day (nothing after it) }
   function targetSeries(P, metric, opts, how = {}) {
@@ -658,6 +677,10 @@
     let teachers = 0;
     const firstDay = [];            // period mode: each teacher's first active day on or after `from`
     const scores = [];              // period mode, DC classroom practice: [day, score, max]
+    // DC classroom practice from 26 Nov is FICO v6 (the teacher + the children), a new scale: weeks from the one holding
+    // that day count v6 lessons only; a period that reaches past it counts only v6 lessons, so the two never pool.
+    const v6From = dateToDay(data.window_start, V6_DC_FROM);
+    const oldBefore = today < v6From ? Infinity : mode === 'week' ? mondayOf(data.window_start, v6From) : -Infinity;
     for (let ti = 0; ti < data.teachers.length; ti++) {
       const T = data.teachers[ti];
       if (opts.sector && data.schools[T.s].sector !== opts.sector) continue;
@@ -670,9 +693,9 @@
       else if (metric === 'dcfico') {
         for (const r of P.obs[ti]) {
           if (r[2] !== 'D' || r[1] < 0 || r[1] > today) continue;
-          const [, , hS, hM, sS, sM] = r.slice(4);
-          if (hS === null || sS === null || hS === undefined || sS === undefined || !MAX_OK.hlp.includes(hM) || !MAX_OK.se.includes(sM)) continue;
-          if (mode === 'week') { const w = weeks[wi(r[1])]; w.s += hS + sS; w.m += hM + sM; } else if (r[1] >= from) scores.push([r[1], hS + sS, hM + sM]);
+          const x = r[1] >= v6From ? impactVal(r, 'cp', v6From) : r[1] < oldBefore ? impactVal(r, 'cp') : null;
+          if (!x) continue;
+          if (mode === 'week') { const w = weeks[wi(r[1])]; w.s += x[0]; w.m += x[1]; } else if (r[1] >= from) scores.push([r[1], x[0], x[1]]);
         }
         continue;
       }
@@ -1259,5 +1282,5 @@
       weeks: { D: grid(wk.D).sort((a, b) => a.key - b.key), H: grid(wk.H).sort((a, b) => a.key - b.key) }, weekStart: (w) => FI_W0 + 7 * w, firstDay: FI_W0 + 1 };
   }
 
-  return { lpDay, sprintWeeks, isSchoolDay, LEAGUE_MEASURES, sectorLeague, TARGET_METRICS, targetSeries, targetForecast, IMPACT_SEC, IMPACT_LABEL, coachImpact, FICO_IND, FICO_SEC, ficoIndStats, PILOT_DC, pilotStats, O2, O2_GROUP, observe2Stats, HM_FORM, HM_FORM_ORDER, V6_AI, V6_IND, V6_DC, V6_DC_FROM, v6Total, FDE_SEC, FDE_ITEM, hmIsMh, hmRows, hitlAll, v6Stats, mhObsStats, principalStats, addFico, hitlStats, dcStats, examStats, quizGrid, lessonStats, subjectName, dayToDate, dateToDay, mondayOf, monthKey, childBucket, prepare, rollup, series, asGroup, pct, SECTIONS, SECTION_LABEL, MODULES, blankFico };
+  return { lpDay, sprintWeeks, isSchoolDay, LEAGUE_MEASURES, sectorLeague, TARGET_METRICS, targetSeries, targetForecast, IMPACT_SEC, IMPACT_LABEL, coachImpact, FICO_IND, FICO_SEC, ficoIndStats, PILOT_DC, pilotStats, O2, O2_GROUP, observe2Stats, HM_FORM, HM_FORM_ORDER, V6_AI, V6_IND, V6_DC, V6_DC_FROM, v6Total, DC_V6_OF, dcForm, dcKey, impactVal, FDE_SEC, FDE_ITEM, hmIsMh, hmRows, hitlAll, v6Stats, mhObsStats, principalStats, addFico, hitlStats, dcStats, examStats, quizGrid, lessonStats, subjectName, dayToDate, dateToDay, mondayOf, monthKey, childBucket, prepare, rollup, series, asGroup, pct, SECTIONS, SECTION_LABEL, MODULES, blankFico };
 }));

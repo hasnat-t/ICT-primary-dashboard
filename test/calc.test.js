@@ -319,3 +319,32 @@ test('FICO v6 Digital Coach sections: own rows, DC only, never pooled with the o
   assert.ok(C.SECTIONS.includes('v6t') && C.SECTION_LABEL.v6t.includes('26 Nov'));
   assert.strictEqual(C.dateToDay(START, C.V6_DC_FROM), 117);
 });
+
+test('FICO v6 DC from 26 Nov: targets, impact and the form a view shows', () => {
+  const d = sample();
+  d.today = 130;
+  const v6 = (ti, day, t, c, s) => [ti, day, 'D', '-', null, null, null, null, null, null, null, null, '', '', '', '', t, 20, c, 8, s, 16];
+  d.obs.push([0, 115, 'D', '-', 20, 24, 30, 48, 20, 28, null, null, 'm', ''],   // Wed 25 Nov, old form: 50/76
+    v6(0, 116, 14, 5, 10), v6(0, 117, 10, 4, 12));                             // Thu 26 Nov (day 117 is 26 Nov)
+  d.obs[d.obs.length - 2][1] = 117; d.obs[d.obs.length - 1][1] = 118;
+  const P = C.prepare(d);
+  // week mode: the week of Mon 23 Nov counts only v6 lessons (14+5 + 10+4 of 28+28)
+  const W = C.targetSeries(P, 'dcfico', {}, { mode: 'week' }).weeks;
+  const wk = W.find((w) => w.mon <= 117 && w.end >= 117);
+  assert.strictEqual(wk.p, (100 * 33) / 56);
+  // period mode past 26 Nov: only v6 lessons; a period ending before it: the old form
+  const Pm = C.targetSeries(P, 'dcfico', {}, { mode: 'period', from: 100 }).weeks.filter((w) => w.p !== null);
+  assert.strictEqual(Pm[Pm.length - 1].p, (100 * 33) / 56);
+  const Po = C.targetSeries(P, 'dcfico', {}, { mode: 'period', from: 100, to: 116 }).weeks.filter((w) => w.p !== null);
+  assert.strictEqual(Po[Po.length - 1].p, (100 * 50) / 76);
+  // impact values follow the lesson's own form
+  assert.deepStrictEqual(C.impactVal(d.obs[d.obs.length - 2], 'cp', 117), [19, 28]);
+  assert.deepStrictEqual(C.impactVal(d.obs[d.obs.length - 2], 'tsk3', 117), [10, 16]);
+  assert.strictEqual(C.impactVal(d.obs[d.obs.length - 2], 'lpf', 117), null);
+  // a view shows the form with more scored DC lessons
+  const r = C.rollup(P, { from: 110, to: 130 });
+  assert.strictEqual(C.dcForm(r.all.ficoD), 'v6');
+  assert.strictEqual(C.dcKey('v6', 'hlp'), 'v6t');
+  assert.strictEqual(C.dcKey('v6', 'lpf'), null);
+  assert.strictEqual(C.dcForm(C.rollup(P, { from: 0, to: 30 }).all.ficoD), 'old');
+});
