@@ -1402,10 +1402,19 @@
   const evSchools = (e) => S.data.schools.reduce((n, sc, si) => n + (evHits(e, si) ? 1 : 0), 0);
   const niceIso = (iso) => { const d = new Date(`${iso}T00:00:00Z`); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
   const evDates = (e) => (e.from === e.to ? niceIso(e.from) : `${niceIso(e.from)} – ${niceIso(e.to)}`);
+  // Grades an entry covers (owner 2026-12-02): null = not recorded (older entries), [1..5] = all of grade 1 to 5.
+  const gradeText = (gs) => {
+    if (!gs || !gs.length) return '';
+    if (gs.length === 5) return 'Grades 1–5';
+    if (gs.length === 1) return `Grade ${gs[0]}`;
+    const run = gs.every((g, i) => !i || g === gs[i - 1] + 1);
+    return run ? `Grades ${gs[0]}–${gs[gs.length - 1]}` : `Grades ${gs.slice(0, -1).join(', ')} and ${gs[gs.length - 1]}`;
+  };
+  const evGrades = (e) => gradeText(e.grades);
 
   function evRow(e) {
     return `<div class="ev" style="--c:${CAL_COLOR[e.type] || '#888'}"><div class="ev-h"><span class="ev-dot"></span><b>${esc(evLabel(e))}</b><span class="dim">${esc(evDates(e))}</span></div>
-      <div class="ev-b">${esc(evWho(e))} · ${e.official ? 'official' : `added by ${esc(e.coach)}`}${e.note ? ` · ${esc(e.note)}` : ''}</div>
+      <div class="ev-b">${esc(evWho(e))}${evGrades(e) ? ` · <b>${esc(evGrades(e))}</b>` : ''} · ${e.official ? 'official' : `added by ${esc(e.coach)}`}${e.note ? ` · ${esc(e.note)}` : ''}</div>
       ${S.eventsWritable && !e.official ? `<button class="ev-x" type="button" data-caldel="${e.id}" title="Remove this entry">Remove</button>` : ''}</div>`;
   }
 
@@ -1439,11 +1448,58 @@
       const rows = x.list.slice().sort((a, b) => evWho(a).localeCompare(evWho(b))).map((e) => {
         const where = e.scope === 'schools' && e.schools.length > 1
           ? e.schools.map((em) => (S.data.schools.find((sc) => String(sc.emis) === em) || { name: `EMIS ${em}` }).name).sort().join(', ') : evWho(e);
-        return `<li><span class="cal-who">${esc(where)}</span><span class="dim">${esc(evDates(e))}${e.official ? '' : ` · added by ${esc(e.coach)}`}${e.note ? ` · ${esc(e.note)}` : ''}</span>${S.eventsWritable && !e.official ? `<button class="ev-x" type="button" data-caldel="${e.id}" aria-label="Remove this entry">Remove</button>` : ''}</li>`;
+        return `<li><span class="cal-who">${esc(where)}${evGrades(e) ? `<span class="cal-gr">${esc(evGrades(e))}</span>` : ''}</span><span class="dim">${esc(evDates(e))}${e.official ? '' : ` · added by ${esc(e.coach)}`}${e.note ? ` · ${esc(e.note)}` : ''}</span>${S.eventsWritable && !e.official ? `<button class="ev-x" type="button" data-caldel="${e.id}" aria-label="Remove this entry">Remove</button>` : ''}</li>`;
       }).join('');
       return `<section class="cal-g" style="--c:${CAL_COLOR[x.type] || '#8A8F98'}"><h5><i></i>${esc(S.eventTypes[x.type] || x.type)}${x.n ? `<span class="dim">${N(x.n)} school${x.n === 1 ? '' : 's'}</span>` : ''}</h5><ul>${rows}</ul></section>`;
     }).join('');
     return head + hol + groups;
+  }
+
+  // By sector for the month on view (owner 2026-12-02): how many of each sector's schools had a coach entry, which
+  // ones, the share of the sector's schools and primary teachers, school days touched, entry types and grades. Built-in
+  // public holidays are left out (they close every school, so every sector would read 100%). Each sector opens to its
+  // schools and their entries.
+  function calSectorCard(evs, isos, m, y) {
+    const lo = isos[0], hi = isos[isos.length - 1];
+    const own = evs.filter((e) => !e.official && e.from <= hi && e.to >= lo);
+    const wk = isos.filter((iso) => { const d = new Date(`${iso}T00:00:00Z`).getUTCDay(); return d >= 1 && d <= 5; });
+    const one = S.school !== '' && S.school !== null && S.school !== undefined && S.school !== 'all';
+    const bySec = new Map();
+    S.data.schools.forEach((sc, si) => {
+      if ((S.sector && sc.sector !== S.sector) || (one && si !== +S.school)) return;
+      if (!bySec.has(sc.sector)) bySec.set(sc.sector, { sector: sc.sector, schools: 0, teachers: 0, hit: [], hitT: 0, days: 0, types: new Map(), grades: [0, 0, 0, 0, 0], noGrade: 0 });
+      const g = bySec.get(sc.sector); g.schools++; g.teachers += sc.n || 0;
+      const list = own.filter((e) => evHits(e, si));
+      if (!list.length) return;
+      const days = wk.filter((iso) => list.some((e) => e.from <= iso && e.to >= iso)).length;
+      g.hit.push({ si, sc, list, days }); g.hitT += sc.n || 0; g.days += days;
+      for (const t of new Set(list.map((e) => e.type))) g.types.set(t, (g.types.get(t) || 0) + 1);
+      const gs = new Set(list.flatMap((e) => e.grades || []));
+      gs.forEach((x) => g.grades[x - 1]++);
+      if (list.some((e) => !e.grades)) g.noGrade++;
+    });
+    const rows = [...bySec.values()].sort((a, b) => b.hit.length / b.schools - a.hit.length / a.schools || a.sector.localeCompare(b.sector));
+    if (!rows.length) return '';
+    const tot = rows.reduce((a, r) => ({ schools: a.schools + r.schools, hit: a.hit + r.hit.length, teachers: a.teachers + r.teachers, hitT: a.hitT + r.hitT }), { schools: 0, hit: 0, teachers: 0, hitT: 0 });
+    const pc = (a, b) => (b ? `${((100 * a) / b).toFixed((100 * a) / b < 10 && a ? 1 : 0)}%` : '—');
+    const typeChips = (r) => [...r.types.entries()].sort((a, b) => b[1] - a[1]).map(([t, n]) => `<span class="cal-chip" style="--c:${CAL_COLOR[t] || '#8A8F98'}"><i></i>${esc(CAL_SHORT[t] || S.eventTypes[t] || t)} <b>${N(n)}</b></span>`).join('') || '<span class="dim">—</span>';
+    const gradeCells = (r) => (r.hit.length ? `<span class="cal-gb" role="img" aria-label="${esc(r.grades.map((n, i) => `grade ${i + 1}: ${n} school${n === 1 ? '' : 's'}`).join(', ') + (r.noGrade ? `; grades not recorded for ${r.noGrade}` : ''))}">${r.grades.map((n, i) => `<span class="${n ? 'on' : ''}" title="Grade ${i + 1}: ${n} school${n === 1 ? '' : 's'}"><small>G${i + 1}</small><b>${n || '·'}</b></span>`).join('')}</span>${r.noGrade ? `<span class="dim cal-ng">${N(r.noGrade)} not recorded</span>` : ''}` : '<span class="dim">—</span>');
+    const detail = (r) => (r.hit.length ? `<ul class="cal-ss">${r.hit.sort((a, b) => b.days - a.days || a.sc.name.localeCompare(b.sc.name)).map((h) => `<li>
+        <div class="cal-ss-h"><b>${esc(h.sc.name)}</b><span class="dim">EMIS ${esc(String(h.sc.emis))} · ${N(h.sc.n || 0)} primary teachers · ${N(h.days)} school day${h.days === 1 ? '' : 's'} this month</span></div>
+        ${h.list.map((e) => `<div class="cal-ss-e" style="--c:${CAL_COLOR[e.type] || '#8A8F98'}"><i></i><span><b>${esc(evLabel(e))}</b>${evGrades(e) ? ` · ${esc(evGrades(e))}` : ' · <span class="dim">grades not recorded</span>'} · ${esc(evDates(e))}${e.note ? ` · ${esc(e.note)}` : ''} <span class="dim">· ${esc(e.coach)}</span></span></div>`).join('')}
+      </li>`).join('')}</ul>` : '<p class="note">No entries for this sector’s schools this month.</p>');
+    const body = `<div class="cal-sx" role="list">
+      <div class="cal-sx-h" aria-hidden="true"><span>Sector</span><span>Schools with an entry</span><span>Primary teachers in them</span><span>School days touched</span><span>What</span><span>Grades (schools)</span></div>
+      ${rows.map((r) => `<details class="cal-sx-r${r.hit.length ? '' : ' none'}" role="listitem"${rows.length === 1 && r.hit.length ? ' open' : ''}><summary>
+        <span class="cal-sx-n"><b>${esc(r.sector)}</b><span class="dim">${N(r.schools)} schools</span></span>
+        <span class="cal-sx-p"><span class="cal-bar" aria-hidden="true"><i style="width:${r.schools ? (100 * r.hit.length) / r.schools : 0}%"></i></span><b>${pc(r.hit.length, r.schools)}</b><span class="dim">${N(r.hit.length)} of ${N(r.schools)}</span></span>
+        <span class="cal-sx-v"><b>${pc(r.hitT, r.teachers)}</b><span class="dim">${N(r.hitT)} of ${N(r.teachers)}</span></span>
+        <span class="cal-sx-v"><b>${N(r.days)}</b><span class="dim">${r.hit.length ? `about ${(r.days / r.hit.length).toFixed(1)} per school` : ''}</span></span>
+        <span class="cal-sx-t">${typeChips(r)}</span>
+        <span class="cal-sx-g">${gradeCells(r)}</span></summary>${detail(r)}</details>`).join('')}
+    </div>`;
+    const note = `${MONTHS_LONG[m - 1]} ${y}: entries coaches added, by sector — ${N(tot.hit)} of ${N(tot.schools)} schools (${pc(tot.hit, tot.schools)}), with ${pc(tot.hitT, tot.teachers)} of primary teachers. School days touched = weekdays an entry covers, added over the schools. Public holidays are left out (every school is closed). Open a sector to see its schools and entries.`;
+    return card('c-cal6', `By sector · ${MONTHS_LONG[m - 1]} ${y}`, note, body);
   }
 
   function viewCalendar() {
@@ -1507,6 +1563,7 @@
     const add = S.eventsWritable ? '<button class="btn dark" type="button" data-caladd>+ Add to calendar</button>' : '';
     return card('c-cal0', `School calendar · ${esc(scopeName())}`, 'Coaches record when schools are busy or closed — student assessments, sports week, winter or summer holidays, events, unusual closures — so a dip in engagement has its reason beside it. Anyone with this link can add or remove an entry, so please only record what you know.', `<div class="row">${add}</div>`)
       + card('c-cal1', 'Month view', '', grid)
+      + calSectorCard(evs, isos, m, y)
       + card('c-cal2', 'Engagement against the calendar', `Each day of ${MONTHS[m - 1]} ${y}: the share of primary teachers who were active, beside the share of schools with a calendar entry. Weekends and holidays are expected to dip.`, chartHtml)
       + `<div class="cards2">${card('c-cal3', 'Happening now', `${N(now.length)} entr${now.length === 1 ? 'y' : 'ies'} today`, now.length ? now.map(evRow).join('') : '<p class="note">Nothing recorded for today.</p>')}
         ${card('c-cal4', 'Coming up', '', soon.length ? soon.map(evRow).join('') : '<p class="note">Nothing coming up.</p>')}</div>`
@@ -1555,6 +1612,10 @@
           <input class="inp" id="cal-find" placeholder="Search school or EMIS"></div>
           <div class="cal-pick" id="cal-pick"></div><p class="note" id="cal-count">0 schools chosen</p></div>
         <div id="cal-sec" hidden><select class="sel" id="cal-sector">${sectors.map((s) => `<option ${S.sector === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
+        <fieldset class="fb-types"><legend>Which grades?</legend>
+          <label><input type="radio" name="gscope" value="all" checked> All grades (1 to 5)</label>
+          <label><input type="radio" name="gscope" value="some"> Particular grades</label></fieldset>
+        <fieldset class="fb-types cal-grades" id="cal-grades" hidden><legend class="sr-only">Grades</legend>${[1, 2, 3, 4, 5].map((g) => `<label><input type="checkbox" name="grade" value="${g}"> Grade ${g}</label>`).join('')}</fieldset>
         <label class="fb-l" for="cal-note">Note <span class="dim">(optional)</span></label><textarea class="inp" id="cal-note" rows="2" maxlength="600" placeholder="e.g. first-term exams for grades 3–5"></textarea>
         <p class="note" id="cal-out" role="status"></p>
         <div class="fb-actions"><button class="btn" type="button" id="cal-cancel">Cancel</button><button class="btn dark" type="submit" id="cal-save">Add to calendar</button></div>
@@ -1571,14 +1632,18 @@
     $('#cal-pick').onchange = (e) => { if (e.target.checked) chosen.add(e.target.value); else chosen.delete(e.target.value); $('#cal-count').textContent = `${chosen.size} school${chosen.size === 1 ? '' : 's'} chosen`; };
     dlg.querySelectorAll('input[name=type]').forEach((r) => (r.onchange = () => { $('#cal-other').hidden = dlg.querySelector('input[name=type]:checked').value !== 'other'; }));
     dlg.querySelectorAll('input[name=scope]').forEach((r) => (r.onchange = () => { const v = dlg.querySelector('input[name=scope]:checked').value; $('#cal-sch').hidden = v !== 'schools'; $('#cal-sec').hidden = v !== 'sector'; }));
+    dlg.querySelectorAll('input[name=gscope]').forEach((r) => (r.onchange = () => { $('#cal-grades').hidden = dlg.querySelector('input[name=gscope]:checked').value !== 'some'; }));
     const close = () => dlg.close();
     $('#cal-x').onclick = close; $('#cal-cancel').onclick = close;
     $('#cal-form').onsubmit = async (e) => {
       e.preventDefault();
       const scope = dlg.querySelector('input[name=scope]:checked').value;
+      const some = dlg.querySelector('input[name=gscope]:checked').value === 'some';
+      const grades = some ? [...dlg.querySelectorAll('input[name=grade]:checked')].map((x) => +x.value) : 'all';
+      const out = $('#cal-out');
+      if (some && !grades.length) { out.className = 'note warn'; out.textContent = 'Please tick at least one grade, or choose all grades.'; return; }
       const body = { coach: $('#cal-coach').value, type: dlg.querySelector('input[name=type]:checked').value, reason: $('#cal-reason').value,
-        from: $('#cal-from').value, to: $('#cal-to').value, scope, sector: $('#cal-sector').value, schools: [...chosen], note: $('#cal-note').value };
-      const out = $('#cal-out'); out.className = 'note'; out.textContent = 'Saving…'; $('#cal-save').disabled = true;
+        from: $('#cal-from').value, to: $('#cal-to').value, scope, sector: $('#cal-sector').value, schools: [...chosen], grades, note: $('#cal-note').value }; out.className = 'note'; out.textContent = 'Saving…'; $('#cal-save').disabled = true;
       try {
         const r = await fetch('/api/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const j = await r.json().catch(() => ({}));

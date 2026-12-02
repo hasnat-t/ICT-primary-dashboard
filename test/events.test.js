@@ -31,3 +31,18 @@ test('school calendar: validation and store', async () => {
   assert.strictEqual((await store.list()).length, 1);
   assert.strictEqual(await store.remove(a.id), false);
 });
+
+test('school calendar: grades (1-5, all, or not recorded)', async () => {
+  const known = { emis: new Set(['101']), sectors: new Set(['Urban-I']) };
+  const base = { coach: 'Saba Kokab', type: 'assessment', from: '2026-12-07', to: '2026-12-11', scope: 'schools', schools: ['101'] };
+  assert.strictEqual(EV.validate(base, known).row.grades, null);                                  // older clients: not recorded
+  assert.deepStrictEqual(EV.validate({ ...base, grades: 'all' }, known).row.grades, [1, 2, 3, 4, 5]);
+  assert.deepStrictEqual(EV.validate({ ...base, grades: [5, '3', 3, 9, 0] }, known).row.grades, [3, 5]);   // de-duplicated, 1-5 only
+  assert.ok(EV.validate({ ...base, grades: [] }, known).error);
+  assert.ok(EV.validate({ ...base, grades: [7] }, known).error);
+  const store = EV.createStore({ pool: null, file: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ev-')), 'events.json') });
+  const a = await store.add(EV.validate({ ...base, grades: [3, 4, 5] }, known).row);
+  assert.deepStrictEqual(a.grades, [3, 4, 5]);
+  await store.add(EV.validate(base, known).row);
+  assert.deepStrictEqual((await store.list()).map((e) => e.grades), [[3, 4, 5], null]);
+});

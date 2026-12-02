@@ -52,7 +52,11 @@ CREATE TABLE IF NOT EXISTS school_events (
   note text,
   coach text NOT NULL,
   deleted_at timestamptz
-);`;
+);
+ALTER TABLE school_events ADD COLUMN IF NOT EXISTS grades jsonb;`;
+// Grades an entry covers (owner 2026-12-02): an ascending list of primary grades 1-5; [1,2,3,4,5] = all of grade 1 to 5.
+// null = not recorded (entries added before the field existed).
+const GRADES = [1, 2, 3, 4, 5];
 
 const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 
@@ -80,11 +84,19 @@ function validate(b, known) {
     sector = clip(b.sector, 40);
     if (!sector || (known && !known.sectors.has(sector))) return { error: 'Please choose a sector.' };
   }
-  return { row: { scope, sector, schools, date_from: b.from, date_to: b.to, type, reason: type === 'other' ? reason : clip(b.reason, 160) || null, note: clip(b.note, 600) || null, coach } };
+  let grades = null;
+  if (b.grades !== undefined && b.grades !== null) {
+    if (b.grades === 'all') grades = GRADES.slice();
+    else {
+      grades = [...new Set((Array.isArray(b.grades) ? b.grades : []).map(Number).filter((g) => GRADES.includes(g)))].sort((x, y) => x - y);
+      if (!grades.length) return { error: 'Please choose at least one grade, or all grades.' };
+    }
+  }
+  return { row: { scope, sector, schools, grades, date_from: b.from, date_to: b.to, type, reason: type === 'other' ? reason : clip(b.reason, 160) || null, note: clip(b.note, 600) || null, coach } };
 }
 
 function createStore({ pool, file }) {
-  const out = (r) => ({ id: r.id, created_at: r.created_at, scope: r.scope, sector: r.sector, schools: r.schools || [],
+  const out = (r) => ({ id: r.id, created_at: r.created_at, scope: r.scope, sector: r.sector, schools: r.schools || [], grades: Array.isArray(r.grades) ? r.grades : null,
     from: typeof r.date_from === 'string' ? r.date_from.slice(0, 10) : new Date(r.date_from).toISOString().slice(0, 10),
     to: typeof r.date_to === 'string' ? r.date_to.slice(0, 10) : new Date(r.date_to).toISOString().slice(0, 10),
     type: r.type, reason: r.reason, note: r.note, coach: r.coach });
@@ -94,13 +106,13 @@ function createStore({ pool, file }) {
     return {
       async add(r) {
         await init();
-        const q = await pool.query(`INSERT INTO school_events (scope, sector, schools, date_from, date_to, type, reason, note, coach)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`, [r.scope, r.sector, JSON.stringify(r.schools), r.date_from, r.date_to, r.type, r.reason, r.note, r.coach]);
+        const q = await pool.query(`INSERT INTO school_events (scope, sector, schools, grades, date_from, date_to, type, reason, note, coach)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`, [r.scope, r.sector, JSON.stringify(r.schools), r.grades ? JSON.stringify(r.grades) : null, r.date_from, r.date_to, r.type, r.reason, r.note, r.coach]);
         return out(q.rows[0]);
       },
       async list() {
         await init();
-        const q = await pool.query("SELECT id, created_at, scope, sector, schools, to_char(date_from, 'YYYY-MM-DD') AS date_from, to_char(date_to, 'YYYY-MM-DD') AS date_to, type, reason, note, coach FROM school_events WHERE deleted_at IS NULL ORDER BY date_from, id");
+        const q = await pool.query("SELECT id, created_at, scope, sector, schools, grades, to_char(date_from, 'YYYY-MM-DD') AS date_from, to_char(date_to, 'YYYY-MM-DD') AS date_to, type, reason, note, coach FROM school_events WHERE deleted_at IS NULL ORDER BY date_from, id");
         return q.rows.map(out);
       },
       async remove(id) {
@@ -128,4 +140,4 @@ function createStore({ pool, file }) {
   };
 }
 
-module.exports = { TYPES, SCOPES, MAX_DAYS, NATIONAL, validate, createStore };
+module.exports = { TYPES, SCOPES, GRADES, MAX_DAYS, NATIONAL, validate, createStore };
