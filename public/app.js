@@ -1383,7 +1383,7 @@
 
   // ---------- school calendar ----------
   // Coaches record exams, sports weeks, holidays, events and closures; managers read engagement against them.
-  const CAL_COLOR = { national: '#1C2230', assessment: '#5B6B85', sports: '#1F7A4C', winter: '#3E7CB1', summer: '#E0A43A', event: '#8E5BB5', closed: '#B4432E', other: '#8A8F98' };
+  const CAL_COLOR = { national: '#C2477A', assessment: '#5B6B85', sports: '#1F7A4C', winter: '#3E7CB1', summer: '#E0A43A', event: '#8E5BB5', closed: '#B4432E', other: '#8A8F98' };
   S.events = null; S.eventTypes = {};
   async function loadEvents() {
     try { const j = await (await fetch('/api/events', { cache: 'no-store' })).json(); S.events = j.items || []; S.eventTypes = j.types || {}; S.eventsWritable = !!j.writable; }
@@ -1409,6 +1409,43 @@
       ${S.eventsWritable && !e.official ? `<button class="ev-x" type="button" data-caldel="${e.id}" title="Remove this entry">Remove</button>` : ''}</div>`;
   }
 
+  // Short names for the month grid; the full type name is in the legend, the day panel and the screen-reader label.
+  const CAL_SHORT = { assessment: 'Exams', sports: 'Sports week', winter: 'Winter break', summer: 'Summer break', event: 'Event', closed: 'Closed', other: 'Other' };
+  // One day: the public holiday's name (when all schools are off), and the other entries grouped by type with the number
+  // of distinct schools in scope they touch (0 for an optional holiday that closes no school).
+  function calDay(evs, iso) {
+    const on = evs.filter((e) => e.from <= iso && e.to >= iso);
+    const hol = on.filter((e) => e.official && e.scope === 'all');
+    const byType = new Map();
+    const opt = on.filter((e) => e.official && e.scope !== 'all');   // e.g. a Christians-only holiday: schools stay open
+    for (const e of on) { if (e.official) continue; if (!byType.has(e.type)) byType.set(e.type, []); byType.get(e.type).push(e); }
+    const one = S.school !== '' && S.school !== null && S.school !== undefined && S.school !== 'all';
+    const scopeS = [];
+    S.data.schools.forEach((sc, si) => { if ((S.sector && sc.sector !== S.sector) || (one && si !== +S.school)) return; scopeS.push(si); });
+    const groups = [...byType.entries()].map(([type, list]) => ({ type, list, n: scopeS.filter((si) => list.some((e) => e.scope !== 'none' && evHits(e, si))).length }))
+      .sort((a, b) => b.n - a.n);
+    return { on, holiday: hol.map((e) => evLabel(e)).join(' · '), optional: opt.map((e) => evLabel(e)).join(' · '), groups, any: on.length > 0 };
+  }
+  // The panel under the grid: everything on the chosen day, by type, each school by name.
+  function calDayPanel(evs, iso) {
+    if (!iso) return '';
+    const g = calDay(evs, iso);
+    const dt = new Date(`${iso}T00:00:00Z`);
+    const head = `<div class="cal-day-h"><h4>${dt.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })} ${dt.getUTCDate()} ${MONTHS_LONG[dt.getUTCMonth()]}</h4>${S.eventsWritable ? '<button class="btn" type="button" data-caladd>+ Add an entry</button>' : ''}</div>`;
+    if (!g.any) return `${head}<p class="note">Nothing recorded for this day. If schools were busy or closed, add it so a dip in engagement has its reason beside it.</p>`;
+    const hol = (g.holiday ? `<p class="cal-day-hol"><b>${esc(g.holiday)}</b> · public holiday, all schools closed</p>` : '')
+      + (g.optional ? `<p class="note"><b>${esc(g.optional)}</b> · optional holiday for Christian staff; schools stay open.</p>` : '');
+    const groups = g.groups.map((x) => {
+      const rows = x.list.slice().sort((a, b) => evWho(a).localeCompare(evWho(b))).map((e) => {
+        const where = e.scope === 'schools' && e.schools.length > 1
+          ? e.schools.map((em) => (S.data.schools.find((sc) => String(sc.emis) === em) || { name: `EMIS ${em}` }).name).sort().join(', ') : evWho(e);
+        return `<li><span class="cal-who">${esc(where)}</span><span class="dim">${esc(evDates(e))}${e.official ? '' : ` · added by ${esc(e.coach)}`}${e.note ? ` · ${esc(e.note)}` : ''}</span>${S.eventsWritable && !e.official ? `<button class="ev-x" type="button" data-caldel="${e.id}" aria-label="Remove this entry">Remove</button>` : ''}</li>`;
+      }).join('');
+      return `<section class="cal-g" style="--c:${CAL_COLOR[x.type] || '#8A8F98'}"><h5><i></i>${esc(S.eventTypes[x.type] || x.type)}${x.n ? `<span class="dim">${N(x.n)} school${x.n === 1 ? '' : 's'}</span>` : ''}</h5><ul>${rows}</ul></section>`;
+    }).join('');
+    return head + hol + groups;
+  }
+
   function viewCalendar() {
     if (!S.events) { loadEvents().then(render); return card('c-cal0', 'School calendar', '', '<p class="note">Loading the calendar…</p>'); }
     const todayIso = isoOf(S.data.today);
@@ -1419,17 +1456,31 @@
     const mk = (yy, mm) => `${yy}-${String(mm).padStart(2, '0')}`;
     const prev = m === 1 ? mk(y - 1, 12) : mk(y, m - 1), next = m === 12 ? mk(y + 1, 1) : mk(y, m + 1);
     const evs = S.events.filter(evInScope);
+    // Month grid (owner 2026-12-02: the old one stacked a chip per entry, so one exam week across five schools filled a
+    // day with five identical chips). Now one line per TYPE with the number of schools, public holidays tint the whole
+    // day, and clicking a day lists every school by name in the panel under the grid.
+    const isos = Array.from({ length: days }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
+    const inMonth = (e) => e.from <= isos[days - 1] && e.to >= isos[0];
+    const busy = isos.filter((iso) => evs.some((e) => e.from <= iso && e.to >= iso && !e.official));
+    if (!S.calSel || S.calSel.slice(0, 7) !== month) S.calSel = todayIso.slice(0, 7) === month ? todayIso : busy[0] || isos[0];
     const cells = [];
-    for (let i = 0; i < lead; i++) cells.push('<div class="cal-d out"></div>');
-    for (let d = 1; d <= days; d++) {
-      const iso = `${month}-${String(d).padStart(2, '0')}`;
-      const on = evs.filter((e) => e.from <= iso && e.to >= iso);
-      const dow = (lead + d - 1) % 7;
-      cells.push(`<div class="cal-d${iso === todayIso ? ' today' : ''}${dow >= 5 ? ' wkend' : ''}"><span class="cal-n">${d}</span>${on.slice(0, 3).map((e) => `<span class="cal-e" style="--c:${CAL_COLOR[e.type] || '#888'}" title="${esc(evLabel(e))} · ${esc(evWho(e))}">${esc(evLabel(e))}<small>${esc(evWho(e))}</small></span>`).join('')}${on.length > 3 ? `<span class="cal-more">+${on.length - 3} more</span>` : ''}</div>`);
-    }
-    const grid = `<div class="cal-nav"><button class="btn" type="button" data-calm="${prev}">‹ ${MONTHS[(m + 10) % 12]}</button><h3>${MONTHS[m - 1]} ${y}</h3><button class="btn" type="button" data-calm="${next}">${MONTHS[m % 12]} ›</button></div>
-      <div class="xscroll"><div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((w) => `<div class="cal-w">${w}</div>`).join('')}${cells.join('')}</div></div>
-      <div class="legend">${Object.entries(S.eventTypes).map(([k, l]) => `<span><i style="background:${CAL_COLOR[k]}"></i>${esc(l)}</span>`).join('')}</div>`;
+    for (let i = 0; i < lead; i++) cells.push('<div class="cal-d out" aria-hidden="true"></div>');
+    isos.forEach((iso, i) => {
+      const d = i + 1, dow = (lead + i) % 7, g = calDay(evs, iso);
+      const hol = (g.holiday ? `<span class="cal-hol">${esc(g.holiday)}</span>` : '') + (g.optional ? `<span class="cal-opt">${esc(g.optional)}</span>` : '');
+      const lines = g.groups.map((x) => `<span class="cal-t" style="--c:${CAL_COLOR[x.type] || '#8A8F98'}"><i></i><span class="cal-tl">${esc(CAL_SHORT[x.type] || evLabel(x.list[0]))}</span>${x.n ? `<b>${N(x.n)}</b>` : ''}</span>`).join('');
+      const say = [g.holiday, g.optional && `${g.optional} (optional, schools open)`, ...g.groups.map((x) => `${S.eventTypes[x.type] || x.type}${x.n ? `, ${x.n} school${x.n === 1 ? '' : 's'}` : ''}`)].filter(Boolean).join('; ');
+      cells.push(`<button type="button" class="cal-d${iso === todayIso ? ' today' : ''}${dow >= 5 ? ' wkend' : ''}${g.holiday ? ' hol' : ''}${g.any ? '' : ' empty'}" data-calday="${iso}" aria-pressed="${iso === S.calSel}" aria-label="${esc(`${d} ${MONTHS[m - 1]}${say ? `: ${say}` : ': nothing recorded'}`)}"><span class="cal-n">${d}</span>${hol}${lines}</button>`);
+    });
+    const monthEntries = evs.filter((e) => inMonth(e) && !e.official);
+    const monthSchools = S.data.schools.reduce((n, sc, si) => n + (monthEntries.some((e) => evHits(e, si)) ? 1 : 0), 0);
+    const types = [...new Set(evs.filter(inMonth).map((e) => e.type))];
+    const grid = `<div class="cal-nav"><button class="btn" type="button" data-calm="${prev}" aria-label="Previous month, ${MONTHS[(m + 10) % 12]}">‹ ${MONTHS[(m + 10) % 12]}</button>
+        <div class="cal-title"><h3>${MONTHS_LONG[m - 1]} ${y}</h3><span class="dim">${monthEntries.length ? `${N(monthEntries.length)} entr${monthEntries.length === 1 ? 'y' : 'ies'} · ${N(monthSchools)} school${monthSchools === 1 ? '' : 's'}` : 'Nothing recorded yet'}</span></div>
+        <div class="cal-nr">${todayIso.slice(0, 7) !== month ? `<button class="btn" type="button" data-calm="${todayIso.slice(0, 7)}">Today</button>` : ''}<button class="btn" type="button" data-calm="${next}" aria-label="Next month, ${MONTHS[m % 12]}">${MONTHS[m % 12]} ›</button></div></div>
+      <div class="cal" role="group" aria-label="${MONTHS_LONG[m - 1]} ${y}">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((w) => `<div class="cal-w" aria-hidden="true">${w}</div>`).join('')}${cells.join('')}</div>
+      ${types.length ? `<div class="legend cal-leg">${types.map((k) => `<span><i style="background:${CAL_COLOR[k] || '#8A8F98'}"></i>${esc(S.eventTypes[k] || k)}</span>`).join('')}</div>` : ''}
+      <div id="cal-day" class="cal-day" aria-live="polite">${calDayPanel(evs, S.calSel)}</div>`;
 
     // engagement vs calendar for the month's days that have data
     const dayIdx = [];
@@ -1484,7 +1535,7 @@
   function calendarForm() {
     let dlg = $('#cal-dlg');
     if (!dlg) { dlg = document.createElement('dialog'); dlg.className = 'modal fb'; dlg.id = 'cal-dlg'; document.body.appendChild(dlg); }
-    const todayIso = isoOf(S.data.today);
+    const todayIso = S.tab === 'calendar' && S.calSel ? S.calSel : isoOf(S.data.today);   // the day picked in the month view, else today
     const sectors = [...new Set(S.data.schools.map((s) => s.sector))].sort();
     const coaches = [...new Set((S.data.coaches || []).filter((c) => !c.hide && c.name).map((c) => c.name))].sort();
     const schoolList = S.data.schools.map((s, si) => ({ si, emis: String(s.emis), name: s.name, sector: s.sector })).sort((a, b) => a.name.localeCompare(b.name));
@@ -3758,7 +3809,12 @@
     else if (b.dataset.fkind) { S.fkind = b.dataset.fkind; render(); }
     else if (b.dataset.slens) { S.slens = b.dataset.slens; render(); }
     else if (b.dataset.print !== undefined) { window.print(); }
-    else if (b.dataset.calm) { S.calMonth = b.dataset.calm; render(); }
+    else if (b.dataset.calm) { S.calMonth = b.dataset.calm; S.calSel = null; render(); }
+    else if (b.dataset.calday) {
+      S.calSel = b.dataset.calday;
+      document.querySelectorAll('.cal-d[data-calday]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      const pnl = $('#cal-day'); if (pnl) pnl.innerHTML = calDayPanel(S.events.filter(evInScope), S.calSel);
+    }
     else if (b.dataset.caladd !== undefined) { calendarForm(); }
     else if (b.dataset.caldel) { calendarRemove(+b.dataset.caldel); }
     else if (b.dataset.dview) { S.dview = b.dataset.dview; render(); }
