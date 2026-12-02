@@ -419,7 +419,7 @@ dialog.fb { max-width: min(40rem, calc(100vw - 24px)); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 /* calendar by sector */
 .cal-sx { display: grid; gap: 6px; }
-.cal-sx-h, .cal-sx-r > summary { display: grid; grid-template-columns: minmax(110px, 1.1fr) minmax(150px, 1.4fr) minmax(110px, 1fr) minmax(110px, 1fr) minmax(150px, 1.6fr) minmax(170px, 1.5fr); gap: 12px; align-items: center; }
+.cal-sx-h, .cal-sx-r > summary, .cal-sx-sum { display: grid; grid-template-columns: minmax(110px, 1.1fr) minmax(150px, 1.4fr) minmax(110px, 1fr) minmax(110px, 1fr) minmax(150px, 1.6fr) minmax(170px, 1.5fr); gap: 12px; align-items: center; }
 .cal-sx-h { padding: 0 14px 2px 38px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .cal-sx-r { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .cal-sx-r > summary { list-style: none; cursor: pointer; padding: 12px 14px 12px 38px; position: relative; border-radius: 10px; }
@@ -453,9 +453,16 @@ dialog.fb { max-width: min(40rem, calc(100vw - 24px)); }
 .cal-ss-e { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
 .cal-ss-e i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); transform: translateY(-1px); }
 .cal-sx-r .note { padding: 0 14px 14px 38px; margin: 0; }
+.cal-sx-sum { padding: 12px 14px 12px 38px; }
+.cal-sx-tot { margin-top: 4px; background: var(--panel-2); border-color: var(--ctl); }
+.cal-sx-tot .cal-sx-n b { font-size: 15px; }
+.cal-sx-tot .cal-bar { background: var(--line); }
+.cal-sx-tot .cal-bar i { background: var(--fg); }
+.cal-sx-tot .cal-gb > span { background: var(--panel); }
 @media (max-width: 60rem) {
   .cal-sx-h { display: none; }
-  .cal-sx-r > summary { grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .cal-sx-r > summary, .cal-sx-sum { grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .cal-sx-sum { padding-left: 14px; }
   .cal-sx-n { grid-column: 1 / -1; }
   .cal-sx-t, .cal-sx-g { grid-column: 1 / -1; }
   .cal-sx-r > summary::before { top: 22px; transform: rotate(-45deg); }

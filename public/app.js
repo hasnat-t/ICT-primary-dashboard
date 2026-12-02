@@ -1480,25 +1480,31 @@
     });
     const rows = [...bySec.values()].sort((a, b) => b.hit.length / b.schools - a.hit.length / a.schools || a.sector.localeCompare(b.sector));
     if (!rows.length) return '';
-    const tot = rows.reduce((a, r) => ({ schools: a.schools + r.schools, hit: a.hit + r.hit.length, teachers: a.teachers + r.teachers, hitT: a.hitT + r.hitT }), { schools: 0, hit: 0, teachers: 0, hitT: 0 });
     const pc = (a, b) => (b ? `${((100 * a) / b).toFixed((100 * a) / b < 10 && a ? 1 : 0)}%` : '—');
     const typeChips = (r) => [...r.types.entries()].sort((a, b) => b[1] - a[1]).map(([t, n]) => `<span class="cal-chip" style="--c:${CAL_COLOR[t] || '#8A8F98'}"><i></i>${esc(CAL_SHORT[t] || S.eventTypes[t] || t)} <b>${N(n)}</b></span>`).join('') || '<span class="dim">—</span>';
     const gradeCells = (r) => (r.hit.length ? `<span class="cal-gb" role="img" aria-label="${esc(r.grades.map((n, i) => `grade ${i + 1}: ${n} school${n === 1 ? '' : 's'}`).join(', ') + (r.noGrade ? `; grades not recorded for ${r.noGrade}` : ''))}">${r.grades.map((n, i) => `<span class="${n ? 'on' : ''}" title="Grade ${i + 1}: ${n} school${n === 1 ? '' : 's'}"><small>G${i + 1}</small><b>${n || '·'}</b></span>`).join('')}</span>${r.noGrade ? `<span class="dim cal-ng">${N(r.noGrade)} not recorded</span>` : ''}` : '<span class="dim">—</span>');
+    const cells = (r, label) => `<span class="cal-sx-n"><b>${esc(label)}</b><span class="dim">${N(r.schools)} schools</span></span>
+        <span class="cal-sx-p"><span class="cal-bar" aria-hidden="true"><i style="width:${r.schools ? (100 * r.hit.length) / r.schools : 0}%"></i></span><b>${pc(r.hit.length, r.schools)}</b><span class="dim">${N(r.hit.length)} of ${N(r.schools)}</span></span>
+        <span class="cal-sx-v"><b>${pc(r.hitT, r.teachers)}</b><span class="dim">${N(r.hitT)} of ${N(r.teachers)}</span></span>
+        <span class="cal-sx-v"><b>${N(r.days)}</b><span class="dim">${r.hit.length ? `about ${(r.days / r.hit.length).toFixed(1)} per school` : ''}</span></span>
+        <span class="cal-sx-t">${typeChips(r)}</span>
+        <span class="cal-sx-g">${gradeCells(r)}</span>`;
+    // All ICT: every sector added up (a school sits in one sector only, so nothing is counted twice)
+    const all = { schools: 0, teachers: 0, hit: [], hitT: 0, days: 0, types: new Map(), grades: [0, 0, 0, 0, 0], noGrade: 0 };
+    for (const r of rows) {
+      all.schools += r.schools; all.teachers += r.teachers; all.hit.push(...r.hit); all.hitT += r.hitT; all.days += r.days; all.noGrade += r.noGrade;
+      r.types.forEach((n, t) => all.types.set(t, (all.types.get(t) || 0) + n)); r.grades.forEach((n, i) => { all.grades[i] += n; });
+    }
     const detail = (r) => (r.hit.length ? `<ul class="cal-ss">${r.hit.sort((a, b) => b.days - a.days || a.sc.name.localeCompare(b.sc.name)).map((h) => `<li>
         <div class="cal-ss-h"><b>${esc(h.sc.name)}</b><span class="dim">EMIS ${esc(String(h.sc.emis))} · ${N(h.sc.n || 0)} primary teachers · ${N(h.days)} school day${h.days === 1 ? '' : 's'} this month</span></div>
         ${h.list.map((e) => `<div class="cal-ss-e" style="--c:${CAL_COLOR[e.type] || '#8A8F98'}"><i></i><span><b>${esc(evLabel(e))}</b>${evGrades(e) ? ` · ${esc(evGrades(e))}` : ' · <span class="dim">grades not recorded</span>'} · ${esc(evDates(e))}${e.note ? ` · ${esc(e.note)}` : ''} <span class="dim">· ${esc(e.coach)}</span></span></div>`).join('')}
       </li>`).join('')}</ul>` : '<p class="note">No entries for this sector’s schools this month.</p>');
     const body = `<div class="cal-sx" role="list">
       <div class="cal-sx-h" aria-hidden="true"><span>Sector</span><span>Schools with an entry</span><span>Primary teachers in them</span><span>School days touched</span><span>What</span><span>Grades (schools)</span></div>
-      ${rows.map((r) => `<details class="cal-sx-r${r.hit.length ? '' : ' none'}" role="listitem"${rows.length === 1 && r.hit.length ? ' open' : ''}><summary>
-        <span class="cal-sx-n"><b>${esc(r.sector)}</b><span class="dim">${N(r.schools)} schools</span></span>
-        <span class="cal-sx-p"><span class="cal-bar" aria-hidden="true"><i style="width:${r.schools ? (100 * r.hit.length) / r.schools : 0}%"></i></span><b>${pc(r.hit.length, r.schools)}</b><span class="dim">${N(r.hit.length)} of ${N(r.schools)}</span></span>
-        <span class="cal-sx-v"><b>${pc(r.hitT, r.teachers)}</b><span class="dim">${N(r.hitT)} of ${N(r.teachers)}</span></span>
-        <span class="cal-sx-v"><b>${N(r.days)}</b><span class="dim">${r.hit.length ? `about ${(r.days / r.hit.length).toFixed(1)} per school` : ''}</span></span>
-        <span class="cal-sx-t">${typeChips(r)}</span>
-        <span class="cal-sx-g">${gradeCells(r)}</span></summary>${detail(r)}</details>`).join('')}
+      ${rows.map((r) => `<details class="cal-sx-r${r.hit.length ? '' : ' none'}" role="listitem"${rows.length === 1 && r.hit.length ? ' open' : ''}><summary>${cells(r, r.sector)}</summary>${detail(r)}</details>`).join('')}
+      ${rows.length > 1 ? `<div class="cal-sx-r cal-sx-tot" role="listitem"><div class="cal-sx-sum">${cells(all, 'All ICT')}</div></div>` : ''}
     </div>`;
-    const note = `${MONTHS_LONG[m - 1]} ${y}: entries coaches added, by sector — ${N(tot.hit)} of ${N(tot.schools)} schools (${pc(tot.hit, tot.schools)}), with ${pc(tot.hitT, tot.teachers)} of primary teachers. School days touched = weekdays an entry covers, added over the schools. Public holidays are left out (every school is closed). Open a sector to see its schools and entries.`;
+    const note = `Entries coaches added for ${MONTHS_LONG[m - 1]} ${y}, by sector, with the whole of ICT at the bottom. School days touched = weekdays an entry covers, added over the schools. Public holidays are left out (every school is closed). Open a sector to see its schools and entries.`;
     return card('c-cal6', `By sector · ${MONTHS_LONG[m - 1]} ${y}`, note, body);
   }
 
