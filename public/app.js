@@ -1459,7 +1459,7 @@
   // ones, the share of the sector's schools and primary teachers, school days touched, entry types and grades. Built-in
   // public holidays are left out (they close every school, so every sector would read 100%). Each sector opens to its
   // schools and their entries.
-  function calSectorCard(evs, isos, m, y) {
+  function calSectorStats(evs, isos) {
     const lo = isos[0], hi = isos[isos.length - 1];
     const own = evs.filter((e) => !e.official && e.from <= hi && e.to >= lo);
     const wk = isos.filter((iso) => { const d = new Date(`${iso}T00:00:00Z`).getUTCDay(); return d >= 1 && d <= 5; });
@@ -1479,6 +1479,36 @@
       if (list.some((e) => !e.grades)) g.noGrade++;
     });
     const rows = [...bySec.values()].sort((a, b) => b.hit.length / b.schools - a.hit.length / a.schools || a.sector.localeCompare(b.sector));
+    // All ICT: every sector added up (a school sits in one sector only, so nothing is counted twice)
+    const all = { schools: 0, teachers: 0, hit: [], hitT: 0, days: 0, types: new Map(), grades: [0, 0, 0, 0, 0], noGrade: 0 };
+    for (const r of rows) {
+      all.schools += r.schools; all.teachers += r.teachers; all.hit.push(...r.hit); all.hitT += r.hitT; all.days += r.days; all.noGrade += r.noGrade;
+      r.types.forEach((n, t) => all.types.set(t, (all.types.get(t) || 0) + n)); r.grades.forEach((n, i) => { all.grades[i] += n; });
+    }
+    return { rows, all, own, lo, hi };
+  }
+  const calPc = (a, b) => (b ? `${((100 * a) / b).toFixed((100 * a) / b < 10 && a ? 1 : 0)}%` : '—');
+  // Headline tiles for the month on view (owner 2026-12-02), from the same numbers as the By sector card.
+  function calTiles(evs, isos, m, y) {
+    const { rows, all, lo, hi } = calSectorStats(evs, isos);
+    if (!rows.length) return '';
+    const pc = calPc;
+    const top = rows.filter((r) => r.hit.length)[0];
+    const reason = [...all.types.entries()].sort((a, b) => b[1] - a[1])[0];
+    const hols = evs.filter((e) => e.official && e.scope === 'all' && e.from <= hi && e.to >= lo);
+    const withG = all.hit.filter((h) => h.list.every((e) => e.grades)).length;
+    const one = rows.length === 1;
+    return `<div class="cal-tiles"><p class="cal-tiles-h"><b>${MONTHS_LONG[m - 1]} ${y} at a glance</b> <span class="dim">· entries coaches added · ${hols.length ? `public holiday${hols.length === 1 ? '' : 's'} (all schools closed): ${esc(hols.map((e) => `${new Date(`${e.from}T00:00:00Z`).getUTCDate()} ${MONTHS[+e.from.slice(5, 7) - 1]} ${evLabel(e)}`).join(', '))}` : 'no public holidays'}</span></p><div class="kpis">
+      ${kpi('Schools with an entry', N(all.hit.length), `${pc(all.hit.length, all.schools)} of ${N(all.schools)} ${one ? esc(rows[0].sector) : 'ICT'} schools`)}
+      ${kpi('Primary teachers in them', pc(all.hitT, all.teachers), `${N(all.hitT)} of ${N(all.teachers)} teachers`)}
+      ${kpi('School days touched', N(all.days), all.hit.length ? `about ${(all.days / all.hit.length).toFixed(1)} weekdays per school` : 'no entries yet')}
+      ${one ? '' : kpi('Most affected sector', top ? esc(top.sector) : '—', top ? `${pc(top.hit.length, top.schools)} of its schools (${N(top.hit.length)} of ${N(top.schools)})` : 'no entries yet')}
+      ${kpi('Main reason', reason ? esc(CAL_SHORT[reason[0]] || S.eventTypes[reason[0]] || reason[0]) : '—', reason ? `${N(reason[1])} school${reason[1] === 1 ? '' : 's'}` : 'no entries yet')}
+      ${kpi('Grades recorded', all.hit.length ? `${N(withG)} of ${N(all.hit.length)}` : '—', all.hit.length ? 'schools whose entries say which grades' : 'no entries yet')}
+    </div></div>`;
+  }
+  function calSectorCard(evs, isos, m, y) {
+    const { rows, all } = calSectorStats(evs, isos);
     if (!rows.length) return '';
     const pc = (a, b) => (b ? `${((100 * a) / b).toFixed((100 * a) / b < 10 && a ? 1 : 0)}%` : '—');
     const typeChips = (r) => [...r.types.entries()].sort((a, b) => b[1] - a[1]).map(([t, n]) => `<span class="cal-chip" style="--c:${CAL_COLOR[t] || '#8A8F98'}"><i></i>${esc(CAL_SHORT[t] || S.eventTypes[t] || t)} <b>${N(n)}</b></span>`).join('') || '<span class="dim">—</span>';
@@ -1489,12 +1519,6 @@
         <span class="cal-sx-v"><b>${N(r.days)}</b><span class="dim">${r.hit.length ? `about ${(r.days / r.hit.length).toFixed(1)} per school` : ''}</span></span>
         <span class="cal-sx-t">${typeChips(r)}</span>
         <span class="cal-sx-g">${gradeCells(r)}</span>`;
-    // All ICT: every sector added up (a school sits in one sector only, so nothing is counted twice)
-    const all = { schools: 0, teachers: 0, hit: [], hitT: 0, days: 0, types: new Map(), grades: [0, 0, 0, 0, 0], noGrade: 0 };
-    for (const r of rows) {
-      all.schools += r.schools; all.teachers += r.teachers; all.hit.push(...r.hit); all.hitT += r.hitT; all.days += r.days; all.noGrade += r.noGrade;
-      r.types.forEach((n, t) => all.types.set(t, (all.types.get(t) || 0) + n)); r.grades.forEach((n, i) => { all.grades[i] += n; });
-    }
     // A sector's schools as a table (owner 2026-12-02: "arrange it in columns"): one row per entry; a school with
     // several entries spans its school cells over them.
     const detail = (r) => {
@@ -1576,7 +1600,7 @@
     const soon = own.filter((e) => e.from > todayIso).slice(0, 12);
     const past = own.filter((e) => e.to < todayIso).slice(-12).reverse();
     const add = S.eventsWritable ? '<button class="btn dark" type="button" data-caladd>+ Add to calendar</button>' : '';
-    return card('c-cal0', `School calendar · ${esc(scopeName())}`, 'Coaches record when schools are busy or closed — student assessments, sports week, winter or summer holidays, events, unusual closures — so a dip in engagement has its reason beside it. Anyone with this link can add or remove an entry, so please only record what you know.', `<div class="row">${add}</div>`)
+    return card('c-cal0', `School calendar · ${esc(scopeName())}`, 'Coaches record when schools are busy or closed — student assessments, sports week, winter or summer holidays, events, unusual closures — so a dip in engagement has its reason beside it. Anyone with this link can add or remove an entry, so please only record what you know.', `<div class="row">${add}</div>${calTiles(evs, isos, m, y)}`)
       + card('c-cal1', 'Month view', '', grid)
       + calSectorCard(evs, isos, m, y)
       + card('c-cal2', 'Engagement against the calendar', `Each day of ${MONTHS[m - 1]} ${y}: the share of primary teachers who were active, beside the share of schools with a calendar entry. Weekends and holidays are expected to dip.`, chartHtml)

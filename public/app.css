@@ -418,6 +418,8 @@ dialog.fb { max-width: min(40rem, calc(100vw - 24px)); }
 .cal-grades label { min-width: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 /* calendar by sector */
+.cal-tiles { margin-top: 16px; display: grid; gap: 10px; }
+.cal-tiles-h { margin: 0; font-size: 14px; }
 .cal-sx { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
 .cal-sx > * { min-width: 0; }
 .cal-sx-h, .cal-sx-r > summary, .cal-sx-sum { display: grid; grid-template-columns: minmax(110px, 1.1fr) minmax(150px, 1.4fr) minmax(110px, 1fr) minmax(110px, 1fr) minmax(150px, 1.6fr) minmax(170px, 1.5fr); gap: 12px; align-items: center; }
