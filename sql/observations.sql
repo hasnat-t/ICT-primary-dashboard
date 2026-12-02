@@ -16,7 +16,9 @@
 -- ranges and unclear text are left out), '' = none. g = 1..12 or ey (early years).
 -- HITL only: coach = first 8 of observer_user_id (§2b); edit = how the coach treated the AI's pre-filled form (§2d):
 -- u submitted unedited (no observer_edit_summary), n edited the narrative only (indicators_rescored = 0), r rescored.
--- Record: "tid:day:src:stage:tsk_s:tsk_m:hlp_s:hlp_m:se_s:se_m:lpf_s:lpf_m:subj:pgrade:coach:edit"; src D/H; DC stage L or -; HITL stage C complete
+-- FICO v6 DC (framework fico17_v6, from 2026-11-26): domains v6_teacher /20 (16 when an item does not apply), v6_children /8,
+-- v6_subject /16 - same domain_score/domain_max route as fico-scores-rules.md §2; DC only (v6 HITL is in hitl_more.sql).
+-- Record: "tid:day:src:stage:tsk_s:tsk_m:hlp_s:hlp_m:se_s:se_m:lpf_s:lpf_m:subj:pgrade:coach:edit:v6t_s:v6t_m:v6c_s:v6c_m:v6s_s:v6s_m"; src D/H; DC stage L or -; HITL stage C complete
 -- (debrief done), P debrief pending, A awaiting review; day = days since 2026-08-01 (PKT).
 WITH {{COMMON}},
 sess_all AS (
@@ -92,7 +94,10 @@ piv AS (
          MAX(IF(d.domain = 'teacher_subject_knowledge', d.score, NULL)) AS tsk_s, MAX(IF(d.domain = 'teacher_subject_knowledge', d.mx, NULL)) AS tsk_m,
          MAX(IF(d.domain = 'high_leverage_practices',   d.score, NULL)) AS hlp_s, MAX(IF(d.domain = 'high_leverage_practices',   d.mx, NULL)) AS hlp_m,
          MAX(IF(d.domain = 'student_engagement',        d.score, NULL)) AS se_s,  MAX(IF(d.domain = 'student_engagement',        d.mx, NULL)) AS se_m,
-         MAX(IF(d.domain = 'lesson_plan_fidelity',      d.score, NULL)) AS lpf_s, MAX(IF(d.domain = 'lesson_plan_fidelity',      d.mx, NULL)) AS lpf_m
+         MAX(IF(d.domain = 'lesson_plan_fidelity',      d.score, NULL)) AS lpf_s, MAX(IF(d.domain = 'lesson_plan_fidelity',      d.mx, NULL)) AS lpf_m,
+         MAX(IF(s.src = 'D' AND d.domain = 'v6_teacher',  d.score, NULL)) AS v6t_s, MAX(IF(s.src = 'D' AND d.domain = 'v6_teacher',  d.mx, NULL)) AS v6t_m,
+         MAX(IF(s.src = 'D' AND d.domain = 'v6_children', d.score, NULL)) AS v6c_s, MAX(IF(s.src = 'D' AND d.domain = 'v6_children', d.mx, NULL)) AS v6c_m,
+         MAX(IF(s.src = 'D' AND d.domain = 'v6_subject',  d.score, NULL)) AS v6s_s, MAX(IF(s.src = 'D' AND d.domain = 'v6_subject',  d.mx, NULL)) AS v6s_m
   FROM sess s LEFT JOIN dom_ok d ON d.session_id = s.session_id
   GROUP BY s.school_id, s.teacher_id, s.day, s.session_id, s.src, s.stage, s.pgrade, s.coach, s.edit, subj
 ),
@@ -102,7 +107,10 @@ rec AS (
                 IFNULL(FORMAT('%g', tsk_s), ''), ':', IFNULL(FORMAT('%g', tsk_m), ''), ':',
                 IFNULL(FORMAT('%g', hlp_s), ''), ':', IFNULL(FORMAT('%g', hlp_m), ''), ':',
                 IFNULL(FORMAT('%g', se_s),  ''), ':', IFNULL(FORMAT('%g', se_m),  ''), ':',
-                IFNULL(FORMAT('%g', lpf_s), ''), ':', IFNULL(FORMAT('%g', lpf_m), ''), ':', subj, ':', pgrade, ':', coach, ':', edit) AS r
+                IFNULL(FORMAT('%g', lpf_s), ''), ':', IFNULL(FORMAT('%g', lpf_m), ''), ':', subj, ':', pgrade, ':', coach, ':', edit, ':',
+                IFNULL(FORMAT('%g', v6t_s), ''), ':', IFNULL(FORMAT('%g', v6t_m), ''), ':',
+                IFNULL(FORMAT('%g', v6c_s), ''), ':', IFNULL(FORMAT('%g', v6c_m), ''), ':',
+                IFNULL(FORMAT('%g', v6s_s), ''), ':', IFNULL(FORMAT('%g', v6s_m), '')) AS r
   FROM piv
 ),
 o2 AS (SELECT school_id, COUNT(DISTINCT session_id) AS observe2_excluded FROM sess_all WHERE is_observe2 GROUP BY school_id)

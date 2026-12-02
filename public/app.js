@@ -233,6 +233,7 @@
     const out = [];
     for (const s of Calc.SECTIONS) {
       for (const src of ['dc', 'hitl']) {
+        if (src === 'hitl' && Calc.V6_DC.includes(s)) continue;   // v6 coach visits are on the HITL tab, not in these sections
         const f = (r) => (src === 'dc' ? r.ficoD : r.ficoH)[s];
         out.push({ k: `${src}-${s}`, label: Calc.SECTION_LABEL[s], src, num: true, title: `${Calc.SECTION_LABEL[s]} — score ÷ maximum, pooled over sessions`,
           val: (r) => fpct(f(r)), fmt: (r) => (f(r)[2] ? sc(fpct(f(r)), ` <span class="dim">n=${N(f(r)[2])}</span>`) : '<span class="dim">—</span>') });
@@ -470,11 +471,14 @@
   // coach visits are never pooled), pooling teaching practices, student engagement and subject knowledge (v3): all
   // points scored ÷ all points possible. Lesson-plan fidelity is left out (it only counts lessons with a plan). A sector
   // needs at least 10 scored lessons that day, all its teachers together. Provisional: not a governed measure.
+  // From 26 Nov 2026 Digital Coach scores on FICO v6 (teacher + children + subject, out of 44 or 40), a different scale:
+  // from that day only v6 lessons count, before it only the old form, and a record is only against days on the same form.
   const FICO_MIN = 10;
   let champCache = null;
   function champData() {
     if (champCache && champCache.key === S.data.as_of) return champCache;
     const T = S.data.today, sectors = [...new Set(S.data.schools.map((x) => x.sector))].sort();
+    const v6From = Calc.dateToDay(S.data.window_start, Calc.V6_DC_FROM);
     const secOf = S.data.teachers.map((t) => S.data.schools[t.s].sector);
     const size = Object.fromEntries(sectors.map((x) => [x, 0]));
     secOf.forEach((x) => { size[x]++; });
@@ -493,6 +497,11 @@
       // obs: [teacher, day, src, stage, tsk_s, tsk_m, hlp_s, hlp_m, se_s, se_m, ...]; only the known maxima count
       for (const r of S.P.obs[ti] || []) {
         if (r[2] !== 'D' || r[1] < 0 || r[1] > T) continue;
+        if (r[1] >= v6From) {
+          const v = Calc.v6Total(r);
+          if (v) { pts[sec][r[1]] += v[0]; pmax[sec][r[1]] += v[1]; active.fico[sec][r[1]]++; }
+          continue;
+        }
         let sc = 0, mx = 0;
         if (+r[7] === 48 && r[6] !== null && r[6] !== '') { sc += +r[6]; mx += 48; }
         if (+r[9] === 28 && r[8] !== null && r[8] !== '') { sc += +r[8]; mx += 28; }
@@ -514,7 +523,7 @@
       let streak = 1;
       for (let k = d - 1, seen = 0; k >= 0 && seen < 30; k--) { if (!schoolDay(k)) continue; seen++; const rk = rank(c, k); if (rk[0].n && rk[0].sh > 0 && rk[0].x === w.x) streak++; else break; }
       let best = 0, days = 0;
-      for (let k = 0; k < d; k++) if (schoolDay(k)) { days++; best = Math.max(best, share(c, w.x, k)); }
+      for (let k = 0; k < d; k++) if (schoolDay(k) && (c !== 'fico' || (k >= v6From) === (d >= v6From))) { days++; best = Math.max(best, share(c, w.x, k)); }
       if (c === 'fico' && !w.sh) return { c, label, verb, color, tab, winner: null };   // no sector had 10+ scored lessons
       const pm = sectors.reduce((a, x) => a + pmax[x][d], 0);
       const ict = c === 'fico' ? (pm ? sectors.reduce((a, x) => a + pts[x][d], 0) / pm : 0) : sectors.reduce((a, x) => a + active[c][x][d], 0) / total;
@@ -540,7 +549,7 @@
         ${mine >= 0 ? `<span class="champ-m">${esc(S.sector)}: ${x.score && !x.ranks[mine].sh ? `too few scored lessons (${N(x.ranks[mine].n)})` : `${['1st', '2nd', '3rd', '4th', '5th', '6th'][mine] || `#${mine + 1}`} · ${pc(x.ranks[mine].sh)}`}</span>` : ''}</button>`;
     }).join('');
     return `<section class="champs" aria-label="Champions"><div class="champs-h"><span class="champs-t">${TROPHY} Champions of ${esc(C.label)}${C.yesterday ? ' · yesterday' : ' · the last school day'}</span>${cbHiddenDay() === String(C.day) ? '<button type="button" class="cb-show" data-cbshow>Show celebration</button>' : ''}
-      <span class="champs-n">The sector that did best on each feature, as a share of its primary teachers; for FICO, the highest combined Digital Coach score (10+ scored lessons). Click a card to see that day.</span></div><div class="champs-g">${cards}</div></section>`;
+      <span class="champs-n">The sector that did best on each feature, as a share of its primary teachers; for FICO, the highest combined Digital Coach score (10+ scored lessons; FICO v6 from 26 Nov, a new scale). Click a card to see that day.</span></div><div class="champs-g">${cards}</div></section>`;
   }
   // The champions headline bar across the top of every tab: a moving gradient, a bouncing trophy, all the day's winners
   // scrolling like a news ticker (hover pauses, click opens that day), and the champion(s) of the day (most wins).
@@ -2758,7 +2767,7 @@
       ['FICO v2 / v3 subject knowledge', 'G', 'From 8 Sep 2026 subject items count only when they apply (v3), so subject knowledge before and after that date is shown separately and must not be compared.', 'fico-scores-rules (v3)'],
       ['Lesson-plan fidelity', 'G', 'Counted only for lessons with a plan attached — lessons without a plan are scored higher by the system, which would inflate it.', 'has_lesson_plan'],
       ['Indicator score', 'G', 'The average 1–4 score of one indicator ÷ 4, FICO v3 only (from 8 Sep). Subject pedagogy (F5–F7) only where the subject applied, and Digital Coach only.', 'domains.*.indicators · fico-scores-rules §2c'],
-      ['Champions: FICO score', 'P', 'The day’s FICO trophy: each sector’s Digital Coach lessons that day, pooling teaching practices, student engagement and subject knowledge (v3) — all points scored ÷ all points possible. Lesson-plan fidelity is left out, coach visits are never pooled with DC, and a sector needs at least 10 scored lessons that day (all its teachers together). Our own combined score, not a governed measure.', 'analysis_data.domains · owner rule, 6 Nov 2026'],
+      ['Champions: FICO score', 'P', 'The day’s FICO trophy: each sector’s Digital Coach lessons that day, pooling teaching practices, student engagement and subject knowledge (v3) — all points scored ÷ all points possible. Lesson-plan fidelity is left out, coach visits are never pooled with DC, and a sector needs at least 10 scored lessons that day (all its teachers together). From 26 Nov 2026 Digital Coach scores on FICO v6, so from that day the trophy pools the three v6 sections (the teacher, the children, the subject; out of 44, or 40 when an item does not apply) and records compare only days on the same form. Our own combined score, not a governed measure.', 'analysis_data.domains · owner rule, 6 Nov 2026; v6 from 2 Dec 2026'],
       ['Performance bands', '', 'Exemplary 80% and above, Proficient 70–79.9%, Developing 60–69.9%, Needs support below 60%.', ''],
     ]],
     ['Children', [
@@ -2939,10 +2948,13 @@
         { level, onRow: (k) => drill(level, k), rowKey: (r) => r.key, foot: a }));
   }
 
+  // FICO v6 DC total for a group: all three v6 sections pooled, score ÷ maximum (null when no v6 lesson).
+  const v6Pooled = (f) => { const s = Calc.V6_DC.reduce((x, k) => x + f[k][0], 0), m = Calc.V6_DC.reduce((x, k) => x + f[k][1], 0); return m ? (100 * s) / m : null; };
   function ficoBlock(a) {
     const rowsH = Calc.SECTIONS.map((s) => {
       const d = a.ficoD[s], h = a.ficoH[s];
-      return `<tr><td class="name">${esc(Calc.SECTION_LABEL[s])}</td><td class="n col-dc">${d[2] ? sc(fpct(d)) : '—'} <span class="dim">n=${N(d[2])}</span></td><td class="n col-hitl">${h[2] ? sc(fpct(h)) : '—'} <span class="dim">n=${N(h[2])}</span></td></tr>`;
+      const hc = Calc.V6_DC.includes(s) ? '<span class="dim">on the <a href="#tab=hitl">HITL tab</a></span>' : `${h[2] ? sc(fpct(h)) : '—'} <span class="dim">n=${N(h[2])}</span>`;
+      return `<tr><td class="name">${esc(Calc.SECTION_LABEL[s])}</td><td class="n col-dc">${d[2] ? sc(fpct(d)) : '—'} <span class="dim">n=${N(d[2])}</span></td><td class="n col-hitl">${hc}</td></tr>`;
     }).join('');
     return `${legend()}<div class="scroll"><table class="t"><thead><tr><th><button>Section</button></th><th class="n col-dc"><button>DC observations<span class="src">Digital Coach, self-recorded</span></button></th><th class="n col-hitl"><button>HITL observations<span class="src">coach visits</span></button></th></tr></thead><tbody>${rowsH}</tbody></table></div>`;
   }
@@ -2950,13 +2962,14 @@
     const a = R.all, { level, rows } = levelRows(R);
     const ser = seriesNow();
     const odd = (a.odd ? `<p class="note warn">${N(a.odd)} section scores on an unexpected scale were left out.</p>` : '')
-      + (S.to >= 104 ? '<p class="note warn"><b>The coach form changed on 13–16 Nov 2026 (FICO v6).</b> HITL section scores here are the old FICO form only, so from 16 Nov they cover very few coach visits. FICO v6 scores are on the <a href="#tab=hitl">HITL observations</a> tab (section FICO v6), kept apart because the two forms must not be compared. Digital Coach is unchanged.</p>' : '');
+      + (S.to >= 104 ? '<p class="note warn"><b>The coach form changed on 13–16 Nov 2026 (FICO v6).</b> HITL section scores here are the old FICO form only, so from 16 Nov they cover very few coach visits. FICO v6 scores are on the <a href="#tab=hitl">HITL observations</a> tab (section FICO v6), kept apart because the two forms must not be compared.</p>' : '')
+      + (S.to >= Calc.dateToDay(S.data.window_start, Calc.V6_DC_FROM) ? '<p class="note warn"><b>Digital Coach moved to FICO v6 on 26 Nov 2026.</b> From that day DC lessons are scored on three new sections (the teacher, the children, the subject) and no longer on the old ones or on lesson-plan fidelity. The v6 sections have their own rows in the table above, on a different scale: never compare them with the old sections.</p>' : '');
     return card('c-fico', `FICO section scores · ${scopeName()} · ${periodText()}`,
       'Score ÷ maximum, pooled over sessions. Digital Coach and coach visits are never pooled. <b>Subject knowledge changed on 8 Sep (FICO v3)</b>: subject items now count only when they apply, so the two versions are shown separately and must not be compared. Lesson-plan fidelity counts only lessons with a plan attached. n = sessions.',
       ficoBlock(a) + odd)
-      + card('c-fico-trend', 'Digital Coach section scores over time', 'Teaching practices, student engagement and lesson-plan fidelity, Digital Coach only.',
-        chart(ser.map((g) => ({ label: bucketLabel(g), values: ['hlp', 'se', 'lpf'].map((s) => fpct(g.ficoD[s])) })),
-          [{ name: 'Teaching practices', color: GREEN }, { name: 'Student engagement', color: NAVY }, { name: 'Lesson-plan fidelity', color: GREY }], 'line'), granSeg())
+      + card('c-fico-trend', 'Digital Coach section scores over time', 'Teaching practices, student engagement and lesson-plan fidelity (old form, to 25 Nov), and the FICO v6 total (teacher + children + subject, from 26 Nov, a new scale). Digital Coach only.',
+        chart(ser.map((g) => ({ label: bucketLabel(g), values: [...['hlp', 'se', 'lpf'].map((s) => fpct(g.ficoD[s])), v6Pooled(g.ficoD)] })),
+          [{ name: 'Teaching practices', color: GREEN }, { name: 'Student engagement', color: NAVY }, { name: 'Lesson-plan fidelity', color: GREY }, { name: 'FICO v6 total', color: '#C2477A' }], 'line'), granSeg())
       + card('c-fico-t', `By ${level}`, 'Green edge = Digital Coach, grey edge = coach visits.', table('fico', [nameCol(level), COL.teachers, COL.dc, COL.hitl, ...ficoCols()], rows,
         { level, onRow: (k) => drill(level, k), rowKey: (r) => r.key, foot: a }))
       + ficoIndicators();

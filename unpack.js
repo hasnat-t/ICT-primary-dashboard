@@ -65,12 +65,16 @@ function buildObservations(rows, ro) {
   for (const r of rows) {
     observe2 += Number(r.observe2_excluded) || 0;
     for (const p of records('observations', r)) {
-      if (p.length !== 16) throw new Error('observations: malformed record');
+      if (p.length !== 22) throw new Error('observations: malformed record');
       const ti = teacherOf(ro, r.school_id, p[0], miss);
       if (ti === undefined) continue;
       // teacher, day, src (D/H), stage (-/C/P/A), score,max for TSK, HLP, SE, LPF (null when not scored), DC lesson subject code,
-      // plan grade (r<g> Rumi plan, t<g> typed in the plan, '' none), HITL coach id8 and form edit state (u/n/r)
-      out.push([ti, +p[1], p[2], p[3], ...p.slice(4, 12).map(num), p[12], p[13], p[14], p[15]]);
+      // plan grade (r<g> Rumi plan, t<g> typed in the plan, '' none), HITL coach id8 and form edit state (u/n/r); then, only on
+      // FICO v6 DC lessons (from 26 Nov), score,max for v6 teacher, children, subject - left off other rows to keep the payload small
+      const row = [ti, +p[1], p[2], p[3], ...p.slice(4, 12).map(num), p[12], p[13], p[14], p[15]];
+      const v6 = p.slice(16, 22).map(num);
+      if (v6.some((x) => x !== null)) row.push(...v6);
+      out.push(row);
     }
   }
   if (miss.n) throw new Error(`observations: ${miss.n} records for teachers not in the roster`);

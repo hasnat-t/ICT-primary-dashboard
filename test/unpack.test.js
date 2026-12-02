@@ -26,8 +26,10 @@ test('lp and observations unpack to arrays; unknown teachers fail the part', () 
   const ro = roster();
   assert.deepStrictEqual(U.buildLp([{ school_id: 'sA', n: 1, t: 'cccc3333:5:1:0:2:1:1:3' }], ro), [[0, 5, 1, 0, 2, 1, 1, 3]]);
   assert.throws(() => U.buildLp([{ school_id: 'sA', n: 1, t: 'zzzz9999:5:1:0:2:1:1:0' }], ro), /not in the roster/);
-  const o = U.buildObservations([{ school_id: 'sB', n: 1, observe2_excluded: 2, t: 'aaaa1111:40:H:C:18:24:30:48:20:28:::::cccc0001:r' }], ro);
-  assert.deepStrictEqual(o.rows, [[1, 40, 'H', 'C', 18, 24, 30, 48, 20, 28, null, null, '', '', 'cccc0001', 'r']]);
+  const o = U.buildObservations([{ school_id: 'sB', n: 2, observe2_excluded: 2, t: 'aaaa1111:40:H:C:18:24:30:48:20:28:::::cccc0001:r::::::~aaaa1111:117:D:-:::::::::m:r3:::14:20:5:8:10:16' }], ro);
+  assert.deepStrictEqual(o.rows, [[1, 40, 'H', 'C', 18, 24, 30, 48, 20, 28, null, null, '', '', 'cccc0001', 'r'],   // no v6 fields when not scored on v6
+    [1, 117, 'D', '-', null, null, null, null, null, null, null, null, 'm', 'r3', '', '', 14, 20, 5, 8, 10, 16]]);
+  assert.throws(() => U.buildObservations([{ school_id: 'sB', n: 1, t: 'aaaa1111:40:H:C:18:24:30:48:20:28:::::cccc0001:r' }], ro), /malformed/);
   assert.deepStrictEqual(U.buildCoaches([{ school_id: 'coaches', n: 2, t: 'cccc0001|Ayesha K|coach~cccc0002||coach' }]),
     [{ id: 'cccc0001', name: 'Ayesha K', role: 'coach' }, { id: 'cccc0002', name: '', role: 'coach' }]);
   assert.throws(() => U.buildCoaches([{ school_id: 'coaches', n: 2, t: 'cccc0001|A|coach~cccc0001|B|coach' }]), /duplicate/);

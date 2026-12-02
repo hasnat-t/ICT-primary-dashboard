@@ -301,3 +301,21 @@ test('HITL beyond primary FICO v3: all observations, FICO v6, middle & high, pri
   const R = C.principalStats(P, o);
   assert.deepStrictEqual(R.map((r) => [r.name, r.prim, r.mh, r.school]), [['Head B', 0, 1, 'Middle S9']]);
 });
+
+test('FICO v6 Digital Coach sections: own rows, DC only, never pooled with the old sections', () => {
+  const d = sample();
+  d.obs.push([3, 25, 'D', '-', null, null, null, null, null, null, null, null, 'u', '', '', '', 14, 20, 5, 8, 10, 16],
+    [3, 26, 'D', 'L', null, null, null, null, null, null, null, null, 'm', '', '', '', 8, 16, 4, 8, 12, 16],
+    [2, 26, 'H', 'C', null, null, null, null, null, null, null, null, '', '', 'cccc0001', 'u', 9, 20, 4, 8, 8, 16]);   // a coach visit: ignored here
+  const r = C.rollup(C.prepare(d), { from: 0, to: 30 });
+  assert.deepStrictEqual(r.all.ficoD.v6t, [22, 36, 2]);
+  assert.deepStrictEqual(r.all.ficoD.v6c, [9, 16, 2]);
+  assert.deepStrictEqual(r.all.ficoD.v6s, [22, 32, 2]);
+  assert.deepStrictEqual(r.all.ficoH.v6t, [0, 0, 0]);
+  assert.deepStrictEqual(r.all.ficoD.hlp, [54, 96, 2]);      // the old sections are untouched
+  assert.strictEqual(r.all.odd, 1);
+  assert.deepStrictEqual(C.v6Total(d.obs[4]), [29, 44]);
+  assert.strictEqual(C.v6Total(d.obs[0]), null);
+  assert.ok(C.SECTIONS.includes('v6t') && C.SECTION_LABEL.v6t.includes('26 Nov'));
+  assert.strictEqual(C.dateToDay(START, C.V6_DC_FROM), 117);
+});

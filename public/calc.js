@@ -1,7 +1,8 @@
 // Roll-ups for the ICT Dashboard, shared by the page and the Node tests. Every figure is built from the
 // compact arrays in /api/data for a chosen date range (day indexes since data.window_start, Pakistan dates):
 //   lp   [teacher, day, g15, g612, plans, taught, answered]
-//   obs  [teacher, day, src D|H, stage L|-|C|P|A (DC L = taught a recent Rumi plan), tsk_s, tsk_m, hlp_s, hlp_m, se_s, se_m, lpf_s, lpf_m]
+//   obs  [teacher, day, src D|H, stage L|-|C|P|A (DC L = taught a recent Rumi plan), tsk_s, tsk_m, hlp_s, hlp_m, se_s, se_m, lpf_s, lpf_m,
+//         subj, pgrade, coach, edit, then on FICO v6 DC lessons only: v6 teacher s,m, children s,m, subject s,m]
 //   quiz.made [teacher, day, n]; quiz.sit [who, day, kind L|V, sittings, finished, children];
 //   quiz.buckets [who, w|o|a, bucket, kind, children]   (who < 0 = the whole school -1-who)
 //   quiz_sectors {sector|ALL: [[d|w|o|a, bucket, kind, children]]}
@@ -17,10 +18,16 @@
   const MAX_OK = { hlp: [48], se: [28], lpf: [40] };
   const TSK_V2 = [32];
   const TSK_V3 = [20, 24, 28];
-  const SECTIONS = ['lpf', 'tsk3', 'tsk2', 'hlp', 'se'];
+  // Digital Coach moved to FICO v6 on 26 Nov 2026 (framework fico17_v6): three new sections, the teacher (out of 20, or 16
+  // when an item does not apply), the children (8) and the subject (16), no lesson-plan fidelity. A new scale, so kept as
+  // sections of their own and never pooled with the old ones. DC only: v6 coach visits are on the HITL tab (data.hm).
+  const V6_DC = ['v6t', 'v6c', 'v6s'];
+  const V6_DC_FROM = '2026-11-26';
+  const SECTIONS = ['lpf', 'tsk3', 'tsk2', 'hlp', 'se', ...V6_DC];
   const SECTION_LABEL = {
     lpf: 'Lesson-plan fidelity', tsk3: 'Subject knowledge (FICO v3, from 8 Sep)', tsk2: 'Subject knowledge (FICO v2, to 7 Sep)',
     hlp: 'Teaching practices', se: 'Student engagement',
+    v6t: 'FICO v6 · The teacher (DC, from 26 Nov)', v6c: 'FICO v6 · The children (DC, from 26 Nov)', v6s: 'FICO v6 · The subject (DC, from 26 Nov)',
   };
   const MODULES = [46, 46, 40, 39];   // NIETE levels 1-4 (niete_primary), live 2026-10-27; replaced by data.modules when present
 
@@ -74,7 +81,14 @@
       if (s === null || !m) continue;
       if (MAX_OK[k].includes(m)) { f[k][0] += s; f[k][1] += m; f[k][2]++; } else odd++;
     }
+    if (r[2] === 'D') V6_DC.forEach((k, i) => { const s = r[16 + 2 * i], m = r[17 + 2 * i]; if (s !== null && s !== undefined && m > 0) { f[k][0] += s; f[k][1] += m; f[k][2]++; } });
     return odd;
+  }
+  // A DC lesson's FICO v6 total (all three sections): [score, max], or null when it was not scored on v6.
+  function v6Total(r) {
+    let s = 0, m = 0;
+    for (let i = 0; i < 3; i++) { const a = r[16 + 2 * i], b = r[17 + 2 * i]; if (a !== null && a !== undefined && b > 0) { s += a; m += b; } }
+    return m ? [s, m] : null;
   }
   function mergeFico(a, b) { for (const s of SECTIONS) for (let i = 0; i < 3; i++) a[s][i] += b[s][i]; }
   const pct = (f) => (f[1] ? (100 * f[0]) / f[1] : null);
@@ -1245,5 +1259,5 @@
       weeks: { D: grid(wk.D).sort((a, b) => a.key - b.key), H: grid(wk.H).sort((a, b) => a.key - b.key) }, weekStart: (w) => FI_W0 + 7 * w, firstDay: FI_W0 + 1 };
   }
 
-  return { lpDay, sprintWeeks, isSchoolDay, LEAGUE_MEASURES, sectorLeague, TARGET_METRICS, targetSeries, targetForecast, IMPACT_SEC, IMPACT_LABEL, coachImpact, FICO_IND, FICO_SEC, ficoIndStats, PILOT_DC, pilotStats, O2, O2_GROUP, observe2Stats, HM_FORM, HM_FORM_ORDER, V6_AI, V6_IND, FDE_SEC, FDE_ITEM, hmIsMh, hmRows, hitlAll, v6Stats, mhObsStats, principalStats, addFico, hitlStats, dcStats, examStats, quizGrid, lessonStats, subjectName, dayToDate, dateToDay, mondayOf, monthKey, childBucket, prepare, rollup, series, asGroup, pct, SECTIONS, SECTION_LABEL, MODULES, blankFico };
+  return { lpDay, sprintWeeks, isSchoolDay, LEAGUE_MEASURES, sectorLeague, TARGET_METRICS, targetSeries, targetForecast, IMPACT_SEC, IMPACT_LABEL, coachImpact, FICO_IND, FICO_SEC, ficoIndStats, PILOT_DC, pilotStats, O2, O2_GROUP, observe2Stats, HM_FORM, HM_FORM_ORDER, V6_AI, V6_IND, V6_DC, V6_DC_FROM, v6Total, FDE_SEC, FDE_ITEM, hmIsMh, hmRows, hitlAll, v6Stats, mhObsStats, principalStats, addFico, hitlStats, dcStats, examStats, quizGrid, lessonStats, subjectName, dayToDate, dateToDay, mondayOf, monthKey, childBucket, prepare, rollup, series, asGroup, pct, SECTIONS, SECTION_LABEL, MODULES, blankFico };
 }));
