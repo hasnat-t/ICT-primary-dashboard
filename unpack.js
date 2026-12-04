@@ -298,7 +298,7 @@ function buildObserve2(rows, ro) {
 // teachers get their own list. Schools come with emis/sector/name because many middle/high schools have no primary roster.
 // Row: [teacherRef, day, observer id8, observer role c/p/o, stage C/P/A, form, pct, appPct, band, grade, subject,
 //       ai17, fin17, sections {key: [score, max]}, edit]; teacherRef = primary index (grp P) or -1 - index into teachers.
-const HM_FORMS = new Set(['f', '6', 'e', 'm', 'g', 'h', 'x']);
+const HM_FORMS = new Set(['f', '6', 'e', 'm', 'g', 'h', 'x', 's']);
 function buildHitlMore(rows, ro) {
   const out = [], schools = [], teachers = [], tIndex = new Map();
   const miss = { n: 0 };

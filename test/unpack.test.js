@@ -124,3 +124,15 @@ test('coaches: a principal carries their own school', () => {
   assert.deepStrictEqual(U.buildCoaches([{ school_id: 'coaches', n: 2, t: 'cccc0001|A|coach||~cccc0002|B|principal|411|IMSB Said Pur' }], {}),
     [{ id: 'cccc0001', name: 'A', role: 'coach' }, { id: 'cccc0002', name: 'B', role: 'principal', emis: '411', school: 'IMSB Said Pur' }]);
 });
+
+test('hitl_more: FICO 6-12 (middle & high FICO) visits unpack and count as middle & high', () => {
+  const ro = roster();
+  const hm = U.buildHitlMore([{ school_id: 'sZ', emis: '238', sector: 'Urban-I', school_name: 'IMCG (VI-XII) G-8/4', n: 1,
+    t: 'ffff6666|M|Hina|MH|122|cccc0001|c|P|s|52.2||Developing|9|s|||A=6/12,B=13/20,C=16/32,D=7/16,E=6/12|u' }], ro);
+  assert.deepStrictEqual(hm.rows[0].slice(5, 11), ['s', 52.2, null, 'Developing', 9, 's']);
+  assert.deepStrictEqual(hm.rows[0][13], { A: [6, 12], B: [13, 20], C: [16, 32], D: [7, 16], E: [6, 12] });
+  const C = require('../public/calc.js');
+  assert.strictEqual(C.hmIsMh(hm.rows[0]), true);
+  assert.strictEqual(C.HM_FORM.s, 'FICO 6–12 (middle & high)');
+  assert.ok(C.HM_FORM_ORDER.includes('s') && C.FDE_SEC.s.E === 'Checking learning');
+});

@@ -16,11 +16,15 @@
 --       domains.v6_teacher /20, v6_subject /16, v6_children /8.
 --   FDE forms: obs612.result - enur {pct, band.label, sections[{key,score,max}]}, gen {yes, of, sections[{key,yes,of}]},
 --       msci {indicators[{key,level}]} on a 0-3 scale (obs612.answers), obs612.grade, obs612.subject.
+--   FICO 6-12 (`fico_s_v1_1` from 2026-11-19, `fico_s_v1_2`; label "FICO 6-12 v1.2", branched from fico17_v6): the middle &
+--       high FICO. Coach-scored result in obs612.result {pct, band {from,label}, counted, max (23 indicators x 4),
+--       sections[{key A-E, name, total, max, pct, average, scored}]}, obs612.grade, obs612.subject (read from the data
+--       2026-12-04; owner: middle & high observations of IMCG (VI-XII) G-8/4 were missing - they were filed as 'other form').
 -- Record "tid8|grp|name|lv|day|obs8|orole|stage|form|pct|aipct|band|grade|subj|ai17|fin17|secs|edit":
 --   grp P/M/U; name and lv (P/M/H letters) only for M/U teachers (P teachers come from the main roster);
 --   orole c coach, p principal, o other; stage C debriefed, P debrief pending, A awaiting review;
---   form f FICO v3, 6 FICO v6, e/m/g FDE English & Urdu / Maths & Science / General, h hots, x other;
---   pct = the form's overall % (v6: coach's final); aipct = v6 AI-only %; band = FDE English & Urdu band;
+--   form f FICO v3, 6 FICO v6, s FICO 6-12 (middle & high), e/m/g FDE English & Urdu / Maths & Science / General, h hots, x other;
+--   pct = the form's overall % (v6: coach's final); aipct = v6 AI-only %; band = FDE English & Urdu / FICO 6-12 band;
 --   grade = FDE form grade; subj = u/m/e/i/s/c/g/o or ''; ai17 / fin17 = 17 characters C1-C8 D1-D5 F1-F4, each 1-4,
 --   n (not applicable), i (couldn't tell) or - (none); secs = "key=score/max" joined by ","; edit = u/n/r (FICO v3 form edits,
 --   as observations.sql) or, for v6, r coach changed a level / u reviewed unchanged / a not reviewed yet.
@@ -61,8 +65,9 @@ v AS (
 ),
 w AS (
   SELECT *,
-         CASE fw WHEN 'fico' THEN 'f' WHEN 'fico17_v6' THEN '6' WHEN 'obs612-enur-v1' THEN 'e' WHEN 'obs612-msci-v1' THEN 'm'
-                 WHEN 'obs612-gen-v1' THEN 'g' WHEN 'hots' THEN 'h' ELSE 'x' END AS form,
+         CASE WHEN STARTS_WITH(fw, 'fico_s_') THEN 's'
+              ELSE CASE fw WHEN 'fico' THEN 'f' WHEN 'fico17_v6' THEN '6' WHEN 'obs612-enur-v1' THEN 'e' WHEN 'obs612-msci-v1' THEN 'm'
+                           WHEN 'obs612-gen-v1' THEN 'g' WHEN 'hots' THEN 'h' ELSE 'x' END END AS form,
          LOWER(TRIM(COALESCE(JSON_VALUE(j.obs612.subject), JSON_VALUE(j.subject), ''))) AS subj_raw
   FROM v
   WHERE grp != 'P' OR fw != 'fico'
@@ -76,12 +81,13 @@ rec AS (
         WHEN 'f' THEN SAFE_CAST(JSON_VALUE(j.scores.overall_percentage) AS FLOAT64)
         WHEN '6' THEN SAFE_CAST(JSON_VALUE(j.fico17_v6_review.totals.percentage) AS FLOAT64)
         WHEN 'e' THEN SAFE_CAST(JSON_VALUE(j.obs612.result.pct) AS FLOAT64)
+        WHEN 's' THEN SAFE_CAST(JSON_VALUE(j.obs612.result.pct) AS FLOAT64)
         WHEN 'g' THEN SAFE_DIVIDE(100 * SAFE_CAST(JSON_VALUE(j.obs612.result.yes) AS FLOAT64), SAFE_CAST(JSON_VALUE(j.obs612.result.of) AS FLOAT64))
         WHEN 'm' THEN (SELECT SAFE_DIVIDE(100 * SUM(SAFE_CAST(JSON_VALUE(x.level) AS FLOAT64)), 3 * COUNT(JSON_VALUE(x.level)))
                        FROM UNNEST(JSON_QUERY_ARRAY(j.obs612.result.indicators)) x)
         ELSE SAFE_CAST(JSON_VALUE(j.scores.overall_percentage) AS FLOAT64) END, 1)), ''), '|',
       IF(form = '6', IFNULL(FORMAT('%g', ROUND(SAFE_CAST(JSON_VALUE(j.scores.overall_percentage) AS FLOAT64), 1)), ''), ''), '|',
-      IF(form = 'e', REGEXP_REPLACE(IFNULL(JSON_VALUE(j.obs612.result.band.label), ''), r'[|~,:=]', ''), ''), '|',
+      IF(form IN ('e', 's'), REGEXP_REPLACE(IFNULL(JSON_VALUE(j.obs612.result.band.label), ''), r'[|~,:=]', ''), ''), '|',
       IFNULL(REGEXP_EXTRACT(JSON_VALUE(j.obs612.grade), r'^\d{1,2}$'), ''), '|',
       CASE WHEN subj_raw IN ('', 'unable to determine') THEN ''
            WHEN REGEXP_CONTAINS(subj_raw, r'^(math|maths|mathematics|ریاضی)$') THEN 'm'
@@ -103,6 +109,8 @@ rec AS (
                       FROM UNNEST(['C1','C2','C3','C4','C5','C6','C7','C8','D1','D2','D3','D4','D5','F1','F2','F3','F4']) k WITH OFFSET o), ''), '|',
       IFNULL(CASE form
         WHEN 'e' THEN (SELECT STRING_AGG(CONCAT(REGEXP_REPLACE(JSON_VALUE(x.key), r'[|~,:=/]', ''), '=', IFNULL(JSON_VALUE(x.score), ''), '/', IFNULL(JSON_VALUE(x.max), '')), ',')
+                       FROM UNNEST(JSON_QUERY_ARRAY(j.obs612.result.sections)) x)
+        WHEN 's' THEN (SELECT STRING_AGG(CONCAT(REGEXP_REPLACE(JSON_VALUE(x.key), r'[|~,:=/]', ''), '=', IFNULL(JSON_VALUE(x.total), ''), '/', IFNULL(JSON_VALUE(x.max), '')), ',')
                        FROM UNNEST(JSON_QUERY_ARRAY(j.obs612.result.sections)) x)
         WHEN 'g' THEN (SELECT STRING_AGG(CONCAT(REGEXP_REPLACE(JSON_VALUE(x.key), r'[|~,:=/]', ''), '=', IFNULL(JSON_VALUE(x.yes), ''), '/', IFNULL(JSON_VALUE(x.of), '')), ',')
                        FROM UNNEST(JSON_QUERY_ARRAY(j.obs612.result.sections)) x)

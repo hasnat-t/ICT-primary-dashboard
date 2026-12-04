@@ -897,7 +897,7 @@
       { k: 'name', label: 'Coach', val: (r) => r.name, fmt: (r) => `${esc(r.name)}${r.role && r.role !== 'coach' ? ` <span class="dim">(${esc(r.role)})</span>` : ''}` },
       { k: 'sector', label: 'Main sector', title: 'The sector where most of this coach’s observations are', val: (r) => r.sector, fmt: (r) => esc(r.sector) },
       { k: 'n', label: 'HITL observations', num: true, title: 'Observations of teachers on the primary teacher list, any form', val: (r) => r.n, fmt: (r) => N(r.n) },
-      { k: 'mh', label: 'Middle & high observations', num: true, title: 'Observations on the FDE grade 6–12 (middle & high) forms — see the M&H observations tab', val: (r) => mhBy.get(r.key) || 0, fmt: (r) => N(mhBy.get(r.key) || 0) },
+      { k: 'mh', label: 'Middle & high observations', num: true, title: 'Observations on the middle & high forms (FICO 6–12 and the FDE grade 6–12 forms) — see the M&H observations tab', val: (r) => mhBy.get(r.key) || 0, fmt: (r) => N(mhBy.get(r.key) || 0) },
       { k: 'teachers', label: 'Teachers observed', num: true, val: (r) => r.teachers, fmt: (r) => N(r.teachers) },
       { k: 'schools', label: 'Schools', num: true, val: (r) => r.schools, fmt: (r) => N(r.schools) },
       { k: 'deb', label: 'Debriefed', num: true, val: (r) => r.C / r.n, fmt: (r) => cov(ratio(r.C, r.n)) },
@@ -932,9 +932,9 @@
   // ---------- HITL beyond the primary FICO (v3) set: all observations, FICO v6, principals, middle & high ----------
   // Provisional (owner 2026-11-17): FICO v6 and the FDE grade 6-12 forms are not yet described in the data rules.
   // Each form keeps its own scale and is never added to FICO v3, /observe2 or another form (fico-v6-rules.md §2).
-  const FORM_C = { 6: '#1F4E8C', f: '#C4741C', e: '#1F7A4C', m: '#6BAF8B', g: '#8A5CC2', h: '#BBB', x: '#999' };
+  const FORM_C = { 6: '#1F4E8C', s: '#C2477A', f: '#C4741C', e: '#1F7A4C', m: '#6BAF8B', g: '#8A5CC2', h: '#BBB', x: '#999' };
   const SUBJ = { u: 'Urdu', m: 'Mathematics', e: 'English', i: 'Islamiat', s: 'Science', c: 'Social studies', g: 'General knowledge', o: 'Other subjects', '': 'Subject not recorded' };
-  const FORM_SCALE = { 6: 'coach’s final levels, 17 indicators (1–4)', f: 'old FICO overall score', e: 'form total, % of its maximum', m: 'average level, 0–3 scale, as %', g: 'share of checklist items ticked yes', h: 'overall score', x: 'overall score' };
+  const FORM_SCALE = { 6: 'coach’s final levels, 17 indicators (1–4)', f: 'old FICO overall score', s: 'form total, % of its maximum (23 indicators, 1–4)', e: 'form total, % of its maximum', m: 'average level, 0–3 scale, as %', g: 'share of checklist items ticked yes', h: 'overall score', x: 'overall score' };
   const formList = (form) => Calc.HM_FORM_ORDER.filter((f) => form[f]).map((f) => `<span class="dim" title="${esc(Calc.HM_FORM[f])}">${esc(Calc.HM_FORM[f])}</span> ${N(form[f])}`).join(' · ') || '—';
 
   function hitlAllCard() {
@@ -944,11 +944,11 @@
     const forms = Calc.HM_FORM_ORDER.filter((f) => A.form[f]).map((f) => [Calc.HM_FORM[f], A.form[f], FORM_C[f]]);
     const who = [['Coaches', A.obs.c, '#1F4E8C'], ['Principals', A.obs.p, '#C4741C'], ['Other staff accounts', A.obs.o, '#BBB']].filter((x) => x[1]);
     const kpis = `<div class="kpis">${kpi('All HITL observations', N(A.all), 'every teacher level, form and observer')}${kpi('Primary form (FICO)', N(A.prim), `${N(A.primT)} teachers${A.untagged ? ` · ${N(A.untagged)} of teachers whose account level has no Primary` : ''}`)}
-      ${kpi('Middle & high form (FDE grade 6–12)', N(A.mh), `${N(A.mhT)} teachers · <a href="#tab=hitlmh">see M&amp;H observations</a>`)}${kpi('Held by principals', N(A.obs.p), `${P1(ratio(A.obs.p, A.all))} of all`)}</div>`;
+      ${kpi('Middle & high forms (FICO 6–12, FDE)', N(A.mh), `${N(A.mhT)} teachers · <a href="#tab=hitlmh">see M&amp;H observations</a>`)}${kpi('Held by principals', N(A.obs.p), `${P1(ratio(A.obs.p, A.all))} of all`)}</div>`;
     const body = kpis + (A.all ? `<span class="lbl">Which form was used</span>${splitBar(forms, A.all)}<span class="lbl">Who observed</span>${splitBar(who, A.all)}` : '')
       + (A.weeks.length > 1 ? chart(A.weeks.map((w) => ({ label: `w/c ${nice(w.from)}`, values: [w.p, w.m] })), [{ name: 'Primary form (FICO)', color: '#C4741C' }, { name: 'Middle & high form (FDE)', color: '#1F4E8C' }]) : '');
     return card('c-hitl-all', title,
-      'Every HITL observation in the filters, whoever observed (coach or principal). <b>The form decides primary or middle &amp; high</b>: FICO — the old form (v3, to 13 Nov) and <b>FICO v6</b> (from 13 Nov; everyone from 16 Nov) — is the primary form; the <b>FDE grade 6–12 forms</b> are the middle &amp; high form. Some primary-form visits are of teachers whose account level has no Primary (often a wrong level tag); they count here but not in the primary coverage figures below, which use the primary teacher list. Each form has its own scale, so scores are never added across forms: see <a href="#c-v6">FICO v6</a> below and the <a href="#tab=hitlmh">M&amp;H observations</a> tab.',
+      'Every HITL observation in the filters, whoever observed (coach or principal). <b>The form decides primary or middle &amp; high</b>: FICO — the old form (v3, to 13 Nov) and <b>FICO v6</b> (from 13 Nov; everyone from 16 Nov) — is the primary form; <b>FICO 6–12</b> (from 19 Nov) and the <b>FDE grade 6–12 forms</b> are the middle &amp; high forms. Some primary-form visits are of teachers whose account level has no Primary (often a wrong level tag); they count here but not in the primary coverage figures below, which use the primary teacher list. Each form has its own scale, so scores are never added across forms: see <a href="#c-v6">FICO v6</a> below and the <a href="#tab=hitlmh">M&amp;H observations</a> tab.',
       body);
   }
 
@@ -1004,14 +1004,14 @@
       { k: 'last', label: 'Last observation', num: true, val: (r) => r.last, fmt: (r) => nice(r.last) },
     ];
     return card('c-hpr', title,
-      `School principals who observed their teachers on the primary form (FICO) or the middle & high form (FDE grade 6–12) · ${esc(scopeName())} · ${periodText()}. ${N(R.length)} principals held ${N(n)} observations (${N(mh)} on the middle & high form). They count in every HITL total, but not in the coach table. Click a principal for their primary observations. Contains names — internal use only.`,
+      `School principals who observed their teachers on the primary form (FICO) or a middle & high form (FICO 6–12, FDE grade 6–12) · ${esc(scopeName())} · ${periodText()}. ${N(R.length)} principals held ${N(n)} observations (${N(mh)} on the middle & high form). They count in every HITL total, but not in the coach table. Click a principal for their primary observations. Contains names — internal use only.`,
       table('hpr', cols, R, { sort: { k: 'n', dir: -1 }, onRow: (k) => modalOpen({ kind: 'coach', key: k }), rowKey: (r) => r.key }));
   }
 
   function viewHitlMh() {
     const M = Calc.mhObsStats(S.P, sel());
     const title = `Middle & high observations · ${scopeName()} · ${periodText()}`;
-    const about = 'HITL observations on the <b>middle &amp; high forms</b>: the <b>FDE grade 6–12 forms</b> — English &amp; Urdu, Maths &amp; Science and the General form, from the FDE “Guidelines for the new academic session” (Annexure G). The form decides: visits on the primary FICO form are on the HITL observations tab, whatever level the teacher’s account carries. Coaches and principals both count. Each form has its own scale, so scores are shown form by form and never added together, nor to primary FICO. <b>Provisional</b>: the data rules do not yet cover these forms. The Sector filter applies; the School filter only matches schools that also have primary teachers.';
+    const about = 'HITL observations on the <b>middle &amp; high forms</b>: <b>FICO 6–12</b>, the middle &amp; high FICO in use from 19 Nov 2026 (23 indicators, five sections), and the <b>FDE grade 6–12 forms</b> — English &amp; Urdu, Maths &amp; Science and the General form, from the FDE “Guidelines for the new academic session” (Annexure G). The form decides: visits on the primary FICO form are on the HITL observations tab, whatever level the teacher’s account carries. Coaches and principals both count. Each form has its own scale, so scores are shown form by form and never added together, nor to primary FICO. <b>Provisional</b>: the data rules do not yet cover these forms. The Sector filter applies; the School filter only matches schools that also have primary teachers.';
     if (!M) return card('c-hmh', title, `${about}<br><br>Not loaded yet: the dashboard may still be refreshing after an update. This appears by itself when it finishes.`, '');
     if (!M.n) return card('c-hmh', title, `${about}<br><br>No middle & high observations in this period.`, '');
     const T = M.tot;
@@ -1032,6 +1032,13 @@
         return `<div class="lrow"><div class="ll"><span>${esc(Calc.FDE_SEC[form][k])}</span><span>${scale(s, m, n)}</span></div><div class="lbar"><div style="width:${Math.min(100, p)}%;background:${FORM_C[form]}"></div></div><span class="lpct">${P0(p)}</span></div>`; }).join('')}</div>`;
     };
     let forms = '';
+    if (M.forms.s) {
+      const F = M.forms.s, bands = Object.entries(F.bands).sort((a, b) => b[1] - a[1]);
+      const BAND_C = { Exemplary: '#1F7A4C', Proficient: '#6BAF8B', Developing: '#F5D49A', 'Needs support': '#EE9A86', Emerging: '#EE9A86' };
+      forms += card('c-hmh-s', `FICO 6–12 (middle & high) · ${N(F.n)} observations`, 'The middle & high FICO, in use from 19 Nov 2026: the coach rates 23 indicators 1–4 in five sections. Points scored as a share of each section’s maximum. The band is the one the form gives (its own ranges, not the dashboard’s FICO bands).',
+        `${bands.length ? `<span class="lbl">Band on the form</span>${splitBar(bands.map(([b, v], i) => [b, v, BAND_C[b] || ['#1F7A4C', '#6BAF8B', '#F5D49A', '#EE9A86', '#BBB'][i] || '#BBB']), F.n)}` : ''}
+        <span class="lbl">By section</span>${secBars('s', F, (s, m, n) => `${N(n)} scored`)}`);
+    }
     if (M.forms.e) {
       const F = M.forms.e, bands = Object.entries(F.bands).sort((a, b) => b[1] - a[1]);
       const items = Object.entries(F.item).map(([k, [s, m, n]]) => ({ key: k, name: Calc.FDE_ITEM[k] || k, p: (100 * s) / m, n })).sort((a, b) => a.key.localeCompare(b.key, 'en', { numeric: true }));
@@ -1076,7 +1083,7 @@
       + forms
       + card('c-hmh-s', 'By sector', '', secT)
       + card('c-hmh-sc', 'By school', 'Includes schools with no primary teachers.', schT)
-      + `<div class="cards2">${card('c-hmh-g2', 'By grade', 'Grade as recorded on the FDE grade 6–12 forms; other forms do not record it.', grT)}${card('c-hmh-j', 'By subject', 'Subject as recorded on the form.', sjT)}</div>`
+      + `<div class="cards2">${card('c-hmh-g2', 'By grade', 'Grade as recorded on the middle & high forms (FICO 6–12, FDE); other forms do not record it.', grT)}${card('c-hmh-j', 'By subject', 'Subject as recorded on the form.', sjT)}</div>`
       + card('c-hmh-lv', 'By teacher’s level', 'From the level on the teacher’s account. “Primary (on a grade 6–12 form)” = the account says primary only — usually a level tag to fix.', lvT)
       + card('c-hmh-o', 'By observer', 'Coaches and principals. Contains names — internal use only. Counts are activity, not quality.', obT)
       + card('c-hmh-t', 'Teachers observed', 'Contains teacher names — internal use only.', teT);
@@ -2919,9 +2926,9 @@
       ['Changed scores / feedback only / unchanged', 'G', 'How the coach treated the AI’s pre-filled HITL form: rescored at least one indicator, rewrote only the written feedback, or submitted it as it was.', 'observer_edit_summary · coaching-query-rules §2d'],
       ['Lesson subject (DC)', 'G', 'The subject the Digital Coach heard in the recording, grouped into the primary subjects. HITL observations are not split by subject (only ~1 in 10 records one).', 'analysis_data.subject'],
       ['Lesson grade', 'P', 'Taken from the Rumi plan the teacher attached, else a clear grade typed in an attached plan, else the grades the teacher teaches on the class roster (a teacher on two grades counts in both).', 'lesson_plan_structured, class_teachers · coaching-query-rules §1g + owner choice'],
-      ['All HITL observations', 'G', 'Every held HITL observation of a programme-school teacher, by a coach or a principal, split by form: FICO (old v3 and v6) is the primary form, the FDE grade 6–12 forms are the middle & high form. The primary coverage figures use the primary teacher list.', 'coaching_sessions (leader_observation) · hitl_conducted · coaches-rules §3b'],
+      ['All HITL observations', 'G', 'Every held HITL observation of a programme-school teacher, by a coach or a principal, split by form: FICO (old v3 and v6) is the primary form; FICO 6–12 (from 19 Nov) and the FDE grade 6–12 forms are the middle & high forms. The primary coverage figures use the primary teacher list.', 'coaching_sessions (leader_observation) · hitl_conducted · coaches-rules §3b'],
       ['FICO v6', 'P', 'The coach form from 13 Nov 2026 (everyone from 16 Nov): 17 indicators at level 1–4 — C1–C8 what the teacher does, D1–D5 what the children do, F1–F4 subject knowledge. Rumi scores 11 first, the coach reviews them and scores the other 6. The dashboard uses the coach’s final levels (Rumi’s until reviewed). Never compared with or added to the old FICO scores; how v6 is stored is not yet in the data rules.', 'analysis_data.framework = fico17_v6 · levels, fico17_v6_review · fico-v6-rules §1–§2'],
-      ['Middle & high observations', 'P', 'HITL observations on the middle & high forms: the FDE grade 6–12 forms (English & Urdu, Maths & Science, General; FDE guidelines, Annexure G). The form decides, not the level on the teacher’s account (owner, 17 Nov 2026). Each form has its own scale and is never added to another.', 'analysis_data.framework = obs612-*'],
+      ['Middle & high observations', 'P', 'HITL observations on the middle & high forms: FICO 6–12 (the middle & high FICO, from 19 Nov 2026: 23 indicators rated 1–4 in five sections, coach-scored) and the FDE grade 6–12 forms (English & Urdu, Maths & Science, General; FDE guidelines, Annexure G). The form decides, not the level on the teacher’s account (owner, 17 Nov 2026). Each form has its own scale and is never added to another.', 'analysis_data.framework = obs612-*'],
       ['Principals doing HITL', 'G', 'School principals who observed teachers with the HITL flow. They count in every HITL total but have their own table, apart from coaches.', 'observer users.role = principal · coaches-rules §3b'],
       ['/observe2 pilot', 'P', 'The impact team’s experiment: coaches score 17 indicators themselves (fico17). Never added to HITL or FICO figures. The pilot-study section reads the pilot’s field forms, which are not yet in the data rules.', 'observe2 in analysis_data, observation_field_forms'],
     ]],

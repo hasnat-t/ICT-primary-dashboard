@@ -880,8 +880,8 @@
   // 2026-11-17): the rules expect v6 but do not yet say how it is stored. Each form is reported on its own and never pooled
   // with FICO v3 or /observe2 (fico-v6-rules.md §2.1-§2.3). Row: [ref, day, obs8, orole, stage, form, pct, appPct, band,
   // grade, subj, ai17, fin17, secs, edit]; ref >= 0 = primary teacher index, else -1 - index into hm.teachers.
-  const HM_FORM = { f: 'FICO (v3)', 6: 'FICO v6', e: 'FDE English & Urdu form', m: 'FDE Maths & Science form', g: 'FDE General form', h: 'HOTS', x: 'Other form' };
-  const HM_FORM_ORDER = ['6', 'f', 'e', 'm', 'g', 'h', 'x'];
+  const HM_FORM = { f: 'FICO (v3)', 6: 'FICO v6', s: 'FICO 6–12 (middle & high)', e: 'FDE English & Urdu form', m: 'FDE Maths & Science form', g: 'FDE General form', h: 'HOTS', x: 'Other form' };
+  const HM_FORM_ORDER = ['6', 'f', 's', 'e', 'm', 'g', 'h', 'x'];
   const V6_AI = [0, 1, 3, 5, 7, 8, 12, 13, 14, 15, 16];   // the 11 indicators Rumi scores before the coach reviews (C1 C2 C4 C6 C8 D1 D5 F1-F4)
   // FICO v6's own indicator names, as each v6 visit stores them (analysis_data.domains.v6_*.indicators[].name,
   // checked on 963 visits 2026-10-15..12-01). Same codes as /observe2's fico17; only C1 and C2 are worded differently.
@@ -890,6 +890,8 @@
     ['D1', "Children's reasoning"], ['D2', 'How many children spoke'], ['D3', 'Children answering each other'], ['D4', 'Trying when unsure'],
     ['D5', "Children's own questions"], ['F1', 'Accuracy of content'], ['F2', 'Subject words'], ['F3', 'Explaining why'], ['F4', 'Links to real life']];
   const FDE_SEC = {
+    // FICO 6-12 (fico_s_v1_*), the middle & high FICO, from 19 Nov 2026: five sections, 23 indicators rated 1-4
+    s: { A: 'Lesson planning & structure', B: 'Subject knowledge & teaching', C: 'Classroom practice', D: 'Student learning & engagement', E: 'Checking learning' },
     e: { s2: 'Teacher practices', s3: 'Student engagement', s4: 'Language skills', s5: 'Assessment & feedback', s6: 'Inclusivity & differentiation' },
     g: { env: 'Classroom environment', delivery: 'Lesson delivery', management: 'Classroom management', command: 'Command of teaching', assessment: 'Student assessment', work: 'Students’ work' },
     m: { b: 'Before the lesson (indicator 1)', d: 'During the lesson (indicators 2–9)', a: 'After the lesson (indicators 10–11)' },
@@ -898,9 +900,10 @@
     s2g: 'Use of teaching aids', s3a: 'Participation', s3b: 'Language use', s3c: 'Collaboration', s3d: 'Interest & motivation', s4a: 'Listening', s4b: 'Speaking', s4c: 'Reading', s4d: 'Writing',
     s5: 'Assessment & feedback', s6: 'Inclusivity & differentiation' };
   const FICO_V3_KEY = { teacher_subject_knowledge: 'tsk', high_leverage_practices: 'hlp', student_engagement: 'se', lesson_plan_fidelity: 'lpf' };
-  const isFde = (f) => f === 'e' || f === 'm' || f === 'g';
+  // The grade 6-12 (middle & high) forms: the three FDE forms and, from 19 Nov 2026, FICO 6-12.
+  const isFde = (f) => f === 'e' || f === 'm' || f === 'g' || f === 's';
   const fdeGroup = (form, key) => (form === 'e' ? key.slice(0, 2) : form === 'm' ? (key === 'i1' ? 'b' : key === 'i10' || key === 'i11' ? 'a' : 'd') : key);
-  // The form decides (owner 2026-11-17): middle & high observations use the FDE grade 6-12 forms; FICO (v3, v6) is the
+  // The form decides (owner 2026-11-17): middle & high observations use the grade 6-12 forms (FDE, FICO 6-12); FICO (v3, v6) is the
   // primary form, whatever level the teacher's account carries.
   const hmIsMh = (r) => isFde(r[5]);
   // One row resolved to its teacher and school, or null when outside the filters.
