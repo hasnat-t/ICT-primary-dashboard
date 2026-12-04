@@ -1170,3 +1170,7 @@ dialog.fb.kd-dlg#kd-wdlg { max-width: min(62rem, calc(100vw - 24px)); }
 .mh-hits { display: grid; gap: 4px; max-width: 40rem; }
 .mh-hit { font: inherit; text-align: left; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
 .mh-hit:hover { border-color: var(--navy); background: var(--panel-2); }
+
+/* visit over visit (HITL tab) */
+table.t th.vov-th { padding: 8px 10px; white-space: nowrap; }
+#c-vov .scroll { margin: 14px 0; max-height: none; }

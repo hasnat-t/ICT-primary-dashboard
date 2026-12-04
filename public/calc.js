@@ -1070,6 +1070,89 @@
     return { n: v.length, tot: fin(tot, 'all'), forms, fv3, weeks: [...weeks.entries()].sort((a, b) => a[0] - b[0]).map(([w, c]) => ({ from: w, c })),
       by: Object.fromEntries(Object.entries(by).map(([k, m]) => [k, [...m.entries()].map(([key, g]) => fin(g, key)).sort((a, b) => b.n - a.n)])) };
   }
+  // ---------- Visit over visit (owner 2026-12-04): each teacher's 1st, 2nd and 3rd HITL visit ----------
+  // Primary-form coach visits only, numbered per teacher in date order since 1 Aug, each form on its own (fico-v6-rules:
+  // never compare or pool v3 with v6):
+  //   old  = FICO (v3) form, data.obs src H; score = teaching practices + student engagement pooled (out of 76), the two
+  //          sections every old-form visit carries on one scale since 1 Aug; sections hlp, se, tsk3 (v3 subject scale
+  //          only), lpf (only visits with a plan) compared where both visits have them.
+  //   v6   = FICO v6, data.hm form 6; score = the coach's final % (17 levels); sections = average final level of the
+  //          C (teacher), D (children) and F (subject) indicators, as % of 4. Visits not yet reviewed have no final score.
+  // The period filter is not used (the numbering is the teacher's own); Sector and School filters are. 'Same' = within
+  // one point. PROVISIONAL: not a governed measure; a raw before/after change, not proof that coaching caused it.
+  const VOV_SAME = 1;
+  function visitStats(P, opts, form) {
+    const { data } = P;
+    const one = opts.school !== undefined && opts.school !== null && opts.school !== '';
+    const byT = new Map();
+    if (form === 'v6') {
+      const rows = hmRows(P, { from: 0, to: data.today, sector: opts.sector, school: opts.school });
+      if (!rows) return null;
+      for (const x of rows) {
+        const r = x.r;
+        if (r[5] !== '6' || r[6] === null) continue;
+        const fin = r[12] || '', sec = {};
+        for (const [g, a, b] of [['C', 0, 8], ['D', 8, 13], ['F', 13, 17]]) {
+          let sm = 0, k = 0;
+          for (const ch of fin.slice(a, b)) if (ch >= '1' && ch <= '4') { sm += +ch; k++; }
+          if (k) sec[g] = (100 * sm) / (4 * k);
+        }
+        if (!byT.has(x.key)) byT.set(x.key, { key: x.key, ti: r[0] >= 0 ? r[0] : null, name: x.teacher, school: x.school, emis: x.emis, sector: x.sector, v: [] });
+        byT.get(x.key).v.push({ day: r[1], score: r[6], sec, coach: r[2] });
+      }
+    } else {
+      data.teachers.forEach((T, ti) => {
+        const Sx = data.schools[T.s];
+        if ((opts.sector && Sx.sector !== opts.sector) || (one && T.s !== +opts.school)) return;
+        for (const r of P.obs[ti]) {
+          if (r[2] !== 'H') continue;
+          const [tS, tM, hS, hM, sS, sM, lS, lM] = r.slice(4);
+          const ok = (v, m, list) => v !== null && v !== undefined && list.includes(m);
+          if (!ok(hS, hM, MAX_OK.hlp) || !ok(sS, sM, MAX_OK.se)) continue;
+          const sec = { hlp: (100 * hS) / hM, se: (100 * sS) / sM };
+          if (ok(tS, tM, TSK_V3)) sec.tsk3 = (100 * tS) / tM;
+          if (ok(lS, lM, MAX_OK.lpf)) sec.lpf = (100 * lS) / lM;
+          if (!byT.has(ti)) byT.set(ti, { key: `p${ti}`, ti, name: T.name, school: Sx.name, emis: String(Sx.emis), sector: Sx.sector, v: [] });
+          byT.get(ti).v.push({ day: r[1], score: (100 * (hS + sS)) / (hM + sM), sec, coach: r[14] || '' });
+        }
+      });
+    }
+    const teachers = [...byT.values()].map((t) => { t.v.sort((a, b) => a.day - b.day); return t; });
+    const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+    const two = teachers.filter((t) => t.v.length >= 2), three = teachers.filter((t) => t.v.length >= 3);
+    const d12 = two.map((t) => t.v[1].score - t.v[0].score);
+    const tally = (ds) => ({ up: ds.filter((d) => d >= VOV_SAME).length, same: ds.filter((d) => Math.abs(d) < VOV_SAME).length, down: ds.filter((d) => d <= -VOV_SAME).length });
+    // change from visit 1 to visit 2, in five bands
+    const buckets = [['10+ points down', (d) => d <= -10], ['3–10 down', (d) => d > -10 && d <= -3], ['within 3', (d) => d > -3 && d < 3],
+      ['3–10 up', (d) => d >= 3 && d < 10], ['10+ points up', (d) => d >= 10]].map(([l, f]) => [l, d12.filter(f).length]);
+    const secKeys = form === 'v6' ? ['C', 'D', 'F'] : ['hlp', 'se', 'tsk3', 'lpf'];
+    const sections = secKeys.map((k) => {
+      const pr = two.filter((t) => t.v[0].sec[k] !== undefined && t.v[1].sec[k] !== undefined);
+      const a = avg(pr.map((t) => t.v[0].sec[k])), b = avg(pr.map((t) => t.v[1].sec[k]));
+      return { key: k, n: pr.length, v1: a, v2: b, d: a === null ? null : b - a, ...tally(pr.map((t) => t.v[1].sec[k] - t.v[0].sec[k])) };
+    });
+    const group = (f) => {
+      const m = new Map();
+      for (const t of two) { const k = f(t); if (!m.has(k)) m.set(k, []); m.get(k).push(t); }
+      return [...m.entries()].map(([key, l]) => {
+        const ds = l.map((t) => t.v[1].score - t.v[0].score), l3 = l.filter((t) => t.v.length >= 3);
+        return { key, n: l.length, v1: avg(l.map((t) => t.v[0].score)), v2: avg(l.map((t) => t.v[1].score)), d: avg(ds), ...tally(ds),
+          n3: l3.length, d13: l3.length ? avg(l3.map((t) => t.v[2].score - t.v[0].score)) : null, sector: l[0].sector, school: l[0].school, emis: l[0].emis };
+      });
+    };
+    return {
+      form, observed: teachers.length, n2: two.length, n3: three.length,
+      pair: { v1: avg(two.map((t) => t.v[0].score)), v2: avg(two.map((t) => t.v[1].score)), d: avg(d12), ...tally(d12) },
+      trio: { v1: avg(three.map((t) => t.v[0].score)), v2: avg(three.map((t) => t.v[1].score)), v3: avg(three.map((t) => t.v[2].score)),
+        d: three.length ? avg(three.map((t) => t.v[2].score - t.v[0].score)) : null, ...tally(three.map((t) => t.v[2].score - t.v[0].score)) },
+      buckets, sections,
+      sectors: group((t) => t.sector), schools: group((t) => t.emis), coaches: group((t) => t.v[0].coach),
+      teachers: two.map((t) => ({ key: t.key, ti: t.ti, name: t.name, school: t.school, sector: t.sector, n: t.v.length,
+        v1: t.v[0].score, v2: t.v[1].score, v3: t.v.length >= 3 ? t.v[2].score : null, d: t.v[1].score - t.v[0].score,
+        dl: t.v[t.v.length - 1].score - t.v[0].score, days: [t.v[0].day, t.v[1].day] })),
+    };
+  }
+
   // Principals observing: each principal's HITL visits of primary teachers (data.obs) and of middle/high teachers or on
   // grade 6-12 forms (data.hm), with their own school.
   function principalStats(P, opts) {
@@ -1288,5 +1371,5 @@
       weeks: { D: grid(wk.D).sort((a, b) => a.key - b.key), H: grid(wk.H).sort((a, b) => a.key - b.key) }, weekStart: (w) => FI_W0 + 7 * w, firstDay: FI_W0 + 1 };
   }
 
-  return { lpDay, sprintWeeks, isSchoolDay, LEAGUE_MEASURES, sectorLeague, TARGET_METRICS, targetSeries, targetForecast, IMPACT_SEC, IMPACT_LABEL, coachImpact, FICO_IND, FICO_SEC, ficoIndStats, PILOT_DC, pilotStats, O2, O2_GROUP, observe2Stats, HM_FORM, HM_FORM_ORDER, V6_AI, V6_IND, V6_DC, V6_DC_FROM, v6Total, DC_V6_OF, dcForm, dcKey, impactVal, FDE_SEC, FDE_ITEM, hmIsMh, hmRows, hitlAll, v6Stats, mhObsStats, principalStats, addFico, hitlStats, dcStats, examStats, quizGrid, lessonStats, subjectName, dayToDate, dateToDay, mondayOf, monthKey, childBucket, prepare, rollup, series, asGroup, pct, SECTIONS, SECTION_LABEL, MODULES, blankFico };
+  return { lpDay, sprintWeeks, isSchoolDay, LEAGUE_MEASURES, sectorLeague, TARGET_METRICS, targetSeries, targetForecast, IMPACT_SEC, IMPACT_LABEL, coachImpact, FICO_IND, FICO_SEC, ficoIndStats, PILOT_DC, pilotStats, O2, O2_GROUP, observe2Stats, HM_FORM, HM_FORM_ORDER, visitStats, VOV_SAME, V6_AI, V6_IND, V6_DC, V6_DC_FROM, v6Total, DC_V6_OF, dcForm, dcKey, impactVal, FDE_SEC, FDE_ITEM, hmIsMh, hmRows, hitlAll, v6Stats, mhObsStats, principalStats, addFico, hitlStats, dcStats, examStats, quizGrid, lessonStats, subjectName, dayToDate, dateToDay, mondayOf, monthKey, childBucket, prepare, rollup, series, asGroup, pct, SECTIONS, SECTION_LABEL, MODULES, blankFico };
 }));

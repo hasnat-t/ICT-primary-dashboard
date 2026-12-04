@@ -350,3 +350,23 @@ test('FICO v6 DC from 26 Nov: targets, impact and the form a view shows', () => 
   assert.deepStrictEqual(C.impactVal(withPlan, 'lpf', 117), [30, 40]);
   assert.strictEqual(C.dcForm(C.rollup(P, { from: 0, to: 30 }).all.ficoD), 'old');
 });
+
+test('visit over visit: each teacher’s 1st, 2nd and 3rd HITL visit, forms apart', () => {
+  const d = sample();
+  // teacher 2 (school 1, sector A): old-form visits on days 3, 4 (out of 16 = unknown scale, skipped), 10, 20
+  d.obs.push([2, 10, 'H', 'C', 12, 24, 30, 48, 20, 28, 30, 40, '', '', 'cccc0002', 'u'], [2, 20, 'H', 'C', 12, 24, 40, 48, 22, 28, null, null, '', '', 'cccc0001', 'u'],
+    [3, 5, 'H', 'C', null, null, 20, 48, 14, 28, null, null, '', '', 'cccc0001', 'u'],           // teacher 3: one visit only
+    [1, 6, 'D', '-', null, null, 30, 48, 20, 28, null, null, '', '']);                            // a DC lesson: not a visit
+  const P = C.prepare(d);
+  const V = C.visitStats(P, {}, 'old');
+  assert.strictEqual(V.observed, 2);
+  assert.strictEqual(V.n2, 1); assert.strictEqual(V.n3, 1);
+  const s = (h, e) => (100 * (h + e)) / 76;
+  assert.ok(Math.abs(V.pair.v1 - s(36, 21)) < 1e-9 && Math.abs(V.pair.v2 - s(30, 20)) < 1e-9);   // days 3 and 10
+  assert.ok(Math.abs(V.trio.v3 - s(40, 22)) < 1e-9);
+  assert.deepStrictEqual([V.pair.up, V.pair.same, V.pair.down], [0, 0, 1]);
+  assert.strictEqual(V.sections.find((x) => x.key === 'lpf').n, 1);                               // both first two visits had a plan
+  assert.strictEqual(V.coaches[0].key, 'cccc0001');                                               // grouped by the 1st visit's coach
+  assert.strictEqual(C.visitStats(P, { sector: 'B' }, 'old').n2, 0);
+  assert.strictEqual(C.visitStats(P, {}, 'v6'), null);                                             // no data.hm in the sample
+});

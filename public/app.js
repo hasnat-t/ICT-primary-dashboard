@@ -952,6 +952,84 @@
       body);
   }
 
+  // Visit over visit (owner 2026-12-04): how each teacher's HITL score moved from their 1st to 2nd and 3rd coach visit,
+  // old FICO form and FICO v6 kept apart (Calc.visitStats). Provisional; a raw change, not a proven effect.
+  const VOV_FORMS = [['old', 'Old FICO form (Aug – mid-Nov)'], ['v6', 'FICO v6 (from 13 Nov)']];
+  const VOV_SEC = { hlp: 'Teaching practices', se: 'Student engagement', tsk3: 'Subject knowledge (v3)', lpf: 'Lesson-plan fidelity', C: 'C · What the teacher does', D: 'D · What the children do', F: 'F · Subject knowledge' };
+  function visitSection() {
+    const form = S.vovForm === 'v6' ? 'v6' : 'old';
+    const V = Calc.visitStats(S.P, sel(), form);
+    const seg = `<div class="seg" role="group" aria-label="Form">${VOV_FORMS.map(([k, l]) => `<button type="button" data-vovf="${k}" aria-pressed="${k === form}">${esc(l)}</button>`).join('')}</div>`;
+    const scoreWord = form === 'v6' ? 'the coach’s final FICO v6 score (17 indicators)' : 'teaching practices + student engagement on the old FICO form';
+    const head = `<div class="sec-h"><h2>Visit over visit — 1st, 2nd and 3rd coach visit</h2><p class="note">How each primary teacher’s HITL score moved between their own 1st, 2nd and 3rd coach visit (since 1 Aug, whatever period is chosen; the Sector and School filters apply). Score = ${scoreWord}. The two forms are on different scales, so they are shown apart and never compared. <b>Read with care:</b> this is a raw before/after change — teachers who start low tend to score higher next time anyway, so it is not proof that coaching caused it (the <a href="#tab=impact">Does coaching work?</a> page compares against similar teachers). Provisional.</p>${seg}</div>`;
+    if (!V) return head + card('c-vov', 'Visit over visit', 'FICO v6 visits could not be loaded in the last refresh.', '');
+    if (!V.n2) return head + card('c-vov', 'Visit over visit', `No teacher has had two scored ${form === 'v6' ? 'FICO v6' : 'old-form'} visits yet in this selection.`, '');
+    const sg = (d) => (d === null || d === undefined ? '—' : `<span class="${d >= Calc.VOV_SAME ? 'up' : d <= -Calc.VOV_SAME ? 'down' : 'dim'}">${pts(d)}</span>`);
+    const ud = (o) => `<span class="up">↑ ${N(o.up)}</span> · <span class="dim">= ${N(o.same)}</span> · <span class="down">↓ ${N(o.down)}</span>`;
+    const kpis = `<div class="kpis">${kpi('Teachers observed', N(V.observed), form === 'v6' ? 'with a reviewed FICO v6 visit' : 'with a scored old-form visit')}
+      ${kpi('Observed twice or more', N(V.n2), `${P1(ratio(V.n2, V.observed))} of them`)}${kpi('Observed 3 times or more', N(V.n3), `${P1(ratio(V.n3, V.observed))} of them`)}
+      ${kpi('Change, visit 1 → 2', `${pts(V.pair.d)} pts`, `${P1(V.pair.v1)} → ${P1(V.pair.v2)} · ${N(V.n2)} teachers`)}
+      ${kpi('Improved at visit 2', P1(ratio(V.pair.up, V.n2)), `${N(V.pair.up)} up · ${N(V.pair.same)} about the same · ${N(V.pair.down)} down`)}</div>`;
+    const ladder = `<div class="scroll"><table class="t"><thead><tr><th scope="col" class="vov-th">Teachers</th><th scope="col" class="n vov-th">Visit 1</th><th scope="col" class="n vov-th">Visit 2</th><th scope="col" class="n vov-th">Visit 3</th><th scope="col" class="n vov-th">Change</th><th scope="col" class="vov-th">Up · same · down</th></tr></thead><tbody>
+      <tr><td class="name">Observed twice or more <span class="dim">(${N(V.n2)})</span></td><td class="n">${P1(V.pair.v1)}</td><td class="n">${P1(V.pair.v2)}</td><td class="n dim">—</td><td class="n">${sg(V.pair.d)} <span class="dim">1 → 2</span></td><td>${ud(V.pair)}</td></tr>
+      ${V.n3 ? `<tr><td class="name">Observed 3 times or more <span class="dim">(${N(V.n3)})</span></td><td class="n">${P1(V.trio.v1)}</td><td class="n">${P1(V.trio.v2)}</td><td class="n">${P1(V.trio.v3)}</td><td class="n">${sg(V.trio.d)} <span class="dim">1 → 3</span></td><td>${ud(V.trio)}</td></tr>` : ''}
+    </tbody></table></div>`;
+    const BC = ['#B4432E', '#EE9A86', '#C9CED6', '#6BAF8B', '#1F7A4C'];
+    const dist = `<span class="lbl">Change from visit 1 to visit 2, ${N(V.n2)} teachers</span>${splitBar(V.buckets.map(([l, v], i) => [l, v, BC[i]]), V.n2)}`;
+    const secT = table(`vovs-${form}`, [
+      { k: 'name', label: 'Section', val: (r) => r.key, fmt: (r) => esc(VOV_SEC[r.key] || r.key) },
+      { k: 'n', label: 'Teachers', num: true, title: 'Teachers whose 1st and 2nd visits both scored this section', val: (r) => r.n, fmt: (r) => N(r.n) },
+      { k: 'v1', label: 'Visit 1', num: true, val: (r) => r.v1, fmt: (r) => P1(r.v1) }, { k: 'v2', label: 'Visit 2', num: true, val: (r) => r.v2, fmt: (r) => P1(r.v2) },
+      { k: 'd', label: 'Change', num: true, val: (r) => r.d, fmt: (r) => sg(r.d) }, { k: 'ud', label: 'Up · same · down', val: (r) => r.up / (r.n || 1), fmt: (r) => ud(r) },
+    ], V.sections.filter((r) => r.n), { noLegend: true, sort: { k: 'n', dir: -1 } });
+    const gcols = (what, nameOf) => [
+      { k: 'name', label: what, val: (r) => nameOf(r), fmt: (r) => esc(nameOf(r)) },
+      ...(what === 'School' ? [{ k: 'sector', label: 'Sector', val: (r) => r.sector, fmt: (r) => esc(r.sector) }] : []),
+      { k: 'n', label: 'Teachers seen twice+', num: true, val: (r) => r.n, fmt: (r) => N(r.n) },
+      { k: 'v1', label: 'Visit 1', num: true, val: (r) => r.v1, fmt: (r) => P1(r.v1) }, { k: 'v2', label: 'Visit 2', num: true, val: (r) => r.v2, fmt: (r) => P1(r.v2) },
+      { k: 'd', label: 'Change 1 → 2', num: true, val: (r) => r.d, fmt: (r) => sg(r.d) },
+      { k: 'up', label: 'Improved', num: true, title: 'Share of these teachers whose visit-2 score was at least 1 point higher', val: (r) => ratio(r.up, r.n), fmt: (r) => `${P1(ratio(r.up, r.n))} <span class="dim">${N(r.up)}</span>` },
+      { k: 'd13', label: 'Change 1 → 3', num: true, title: 'Teachers seen three times or more', val: (r) => r.d13, fmt: (r) => (r.n3 ? `${sg(r.d13)} <span class="dim">${N(r.n3)}</span>` : '<span class="dim">—</span>') },
+    ];
+    const coachName = (r) => { const c = coachInfo(r.key); return c && !c.hide && c.name ? c.name : c && c.role === 'principal' ? 'Principals (not named)' : 'Other observers'; };
+    const coachRows = (() => {   // hidden coaches and principals fold into one row each
+      const m = new Map();
+      for (const r of V.coaches) {
+        const k = coachName(r);
+        if (!m.has(k)) { m.set(k, { ...r, key: k, _w: [] }); }
+        m.get(k)._w.push(r);
+      }
+      return [...m.values()].map((g) => {
+        if (g._w.length === 1) return g;
+        const n = g._w.reduce((a, r) => a + r.n, 0), n3 = g._w.reduce((a, r) => a + r.n3, 0), w = (f) => g._w.reduce((a, r) => a + f(r) * r.n, 0) / n;
+        return { key: g.key, n, v1: w((r) => r.v1), v2: w((r) => r.v2), d: w((r) => r.d), up: g._w.reduce((a, r) => a + r.up, 0), same: 0, down: 0,
+          n3, d13: n3 ? g._w.reduce((a, r) => a + (r.d13 || 0) * r.n3, 0) / n3 : null };
+      });
+    })();
+    const tcols = [
+      { k: 'name', label: 'Teacher', val: (r) => r.name, fmt: (r) => esc(r.name) },
+      { k: 'school', label: 'School', val: (r) => r.school, fmt: (r) => esc(r.school) },
+      { k: 'sector', label: 'Sector', val: (r) => r.sector, fmt: (r) => esc(r.sector) },
+      { k: 'n', label: 'Visits', num: true, val: (r) => r.n, fmt: (r) => N(r.n) },
+      { k: 'v1', label: 'Visit 1', num: true, val: (r) => r.v1, fmt: (r) => `${P1(r.v1)} <span class="dim">${esc(nice(r.days[0]))}</span>` },
+      { k: 'v2', label: 'Visit 2', num: true, val: (r) => r.v2, fmt: (r) => `${P1(r.v2)} <span class="dim">${esc(nice(r.days[1]))}</span>` },
+      { k: 'v3', label: 'Visit 3', num: true, val: (r) => r.v3, fmt: (r) => (r.v3 === null ? '<span class="dim">—</span>' : P1(r.v3)) },
+      { k: 'd', label: 'Change 1 → 2', num: true, val: (r) => r.d, fmt: (r) => sg(r.d) },
+      { k: 'dl', label: 'First → latest', num: true, val: (r) => r.dl, fmt: (r) => sg(r.dl) },
+    ];
+    const body = kpis + ladder + dist;
+    return head
+      + card('c-vov', `${form === 'v6' ? 'FICO v6' : 'Old FICO form'} · visit over visit · ${esc(scopeName())}`, `Average score at each teacher’s own 1st, 2nd and 3rd scored visit. “About the same” = within 1 point.`, body)
+      + `${card('c-vov-s', 'By section, visit 1 → 2', form === 'v6' ? 'The coach’s final levels for each indicator group, as % of the top level (4).' : 'Each section where both visits scored it. Subject knowledge counts only v3-scale visits (from 8 Sep); lesson-plan fidelity only visits with a plan.', secT)}
+        ${card('c-vov-g', 'By sector', '', table(`vovg-${form}`, gcols('Sector', (r) => r.key), V.sectors, { noLegend: true, sort: { k: 'd', dir: -1 } }))}`
+      + card('c-vov-c', 'By coach (who made the 1st visit)', 'Teachers grouped by the coach or principal who observed them first. Coaches not shown by name elsewhere on the dashboard are folded into one row.',
+        table(`vovc-${form}`, gcols('Coach', (r) => r.key), coachRows, { noLegend: true, sort: { k: 'n', dir: -1 } }))
+      + card('c-vov-sc', 'By school', 'Schools with at least one teacher observed twice.',
+        table(`vovsc-${form}`, gcols('School', (r) => r.school), V.schools, { noLegend: true, sort: { k: 'n', dir: -1 } }))
+      + card('c-vov-t', 'Teachers observed twice or more', `${N(V.n2)} teachers. Names are for internal use only.`,
+        table(`vovt-${form}`, tcols, V.teachers, { noLegend: true, sort: { k: 'd', dir: -1 }, onRow: (k) => { if (k !== '') modalOpen({ kind: 'teacher', key: +k }); }, rowKey: (r) => (r.ti === null ? '' : r.ti) }));
+  }
+
   function v6Section() {
     const V = Calc.v6Stats(S.P, sel());
     if (!V) return '';
@@ -3629,7 +3707,7 @@
     const warn = !missing.length ? '' : S.refreshing
       ? `<p class="note">Updating now: ${what} will appear in a few minutes. This page will refresh itself.</p>`
       : `<p class="note warn">Some data could not be loaded in the last refresh (${what}); those figures show as blank or zero.</p>`;
-    const views = { overview: viewOverview, lp: viewLp, dc: (R) => viewDc(R) + dcAnalytics(), hitl: (R) => viewHitl(R) + hitlAnalytics() + v6Section(), hitlmh: viewHitlMh, observe2: viewObserve2, egra: viewEgra, spotlight: viewSpotlight, calendar: viewCalendar, glossary: viewGlossary, cards: viewCards, mhtraining: viewMh, dq: viewDq, impact: viewImpact, targets: viewTargets, league: viewLeague, usage: viewUsage, coachcheck: viewCoachCheck, kudos: () => (window.Kudos ? window.Kudos.view() : card('c-kd', 'Thank-you wall', '', '<p class="note">The wall could not load. Please reload the page.</p>')), report: viewReport, fico: viewFico, quiz: viewQuiz, exams: viewExams, training: viewTraining, schools: viewSchools, teachers: viewTeachers, trends: viewTrends };
+    const views = { overview: viewOverview, lp: viewLp, dc: (R) => viewDc(R) + dcAnalytics(), hitl: (R) => viewHitl(R) + hitlAnalytics() + v6Section() + visitSection(), hitlmh: viewHitlMh, observe2: viewObserve2, egra: viewEgra, spotlight: viewSpotlight, calendar: viewCalendar, glossary: viewGlossary, cards: viewCards, mhtraining: viewMh, dq: viewDq, impact: viewImpact, targets: viewTargets, league: viewLeague, usage: viewUsage, coachcheck: viewCoachCheck, kudos: () => (window.Kudos ? window.Kudos.view() : card('c-kd', 'Thank-you wall', '', '<p class="note">The wall could not load. Please reload the page.</p>')), report: viewReport, fico: viewFico, quiz: viewQuiz, exams: viewExams, training: viewTraining, schools: viewSchools, teachers: viewTeachers, trends: viewTrends };
     const fid = document.activeElement && ['search', 'gsearch'].includes(document.activeElement.id) ? document.activeElement.id : null;
     const focus = fid ? document.activeElement.selectionStart : null;
     charts.length = 0;
@@ -3911,6 +3989,7 @@
     else if (b.dataset.tgdel) targetRemove(+b.dataset.tgdel);
     else if (b.dataset.imw) { S.imW = +b.dataset.imw; render(); }
     else if (b.dataset.imsec) { S.imSec = b.dataset.imsec; render(); }
+    else if (b.dataset.vovf) { S.vovForm = b.dataset.vovf; render(); }
     else if (b.dataset.dl) download(b.dataset.dl);
     else if (b.dataset.csv) downloadCsv(b.dataset.csv);
     else if (b.dataset.mview) { S.mview = b.dataset.mview; render(); }
