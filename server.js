@@ -57,7 +57,9 @@ const kudosWriteLimit = KD.createLimiter(30, 2000);      // notes, comments and 
 const kudosReactLimit = KD.createLimiter(300, 20000);    // reactions
 const kudosEmailLimit = KD.createLimiter(10, 200);       // emails: 10 per visitor per hour, 200 a day in all (Gmail allows ~500)
 const targetLimit = FB.createLimiter();
-const eventLimit = FB.createLimiter();
+// School calendar: coaches often add entries together from one office network (one IP), so the per-visitor cap is
+// per network, not per person - 8 an hour blocked a room of coaches on 2026-12-04 (15 entries in an hour from 9 coaches).
+const eventLimit = KD.createLimiter(60, 1500);      // adds and removals per network per hour; 1,500 a day in all
 const feedbackLimit = FB.createLimiter();
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
@@ -374,7 +376,7 @@ async function handleEvents(req, res, url) {
   if (!eventStore) return json(503, { error: 'The calendar is starting up, try again in a moment.' });
   if (req.method === 'GET' && url.pathname === '/api/events') return json(200, { items: [...EV.NATIONAL, ...(await eventStore.list())].sort((a, b) => a.from.localeCompare(b.from)), types: EV.TYPES, writable: true });
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
-  if (!eventLimit(ip)) return json(429, { error: 'Too many changes in an hour; please try again later.' });
+  if (!eventLimit(ip)) return json(429, { error: 'Too many calendar changes from this network in the last hour; please try again in a few minutes.' });
   if (req.method === 'POST' && url.pathname === '/api/events') {
     const known = state.data ? { emis: new Set(state.data.schools.map((s) => String(s.emis))), sectors: new Set(state.data.schools.map((s) => s.sector)) } : null;
     const v = EV.validate(await readJson(req), known);
