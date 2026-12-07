@@ -478,7 +478,7 @@ dialog.fb { max-width: min(40rem, calc(100vw - 24px)); }
   .cal-sx-p::before, .cal-sx-v::before { font-size: 11px; color: var(--muted); grid-column: 1 / -1; }
   .cal-sx-p::before { content: 'Schools with an entry'; }
   .cal-sx-v:nth-of-type(3)::before { content: 'Primary teachers in them'; }
-  .cal-sx-v:nth-of-type(4)::before { content: 'School days touched'; }
+  .cal-sx-v:nth-of-type(4)::before { content: 'Busy school days'; }
   .cal-sx-r .note { padding-left: 14px; }
   .cal-st { margin-left: 14px; }
 }

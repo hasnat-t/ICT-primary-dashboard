@@ -1585,7 +1585,7 @@
     return `<div class="cal-tiles"><p class="cal-tiles-h"><b>${MONTHS_LONG[m - 1]} ${y} at a glance</b> <span class="dim">· entries coaches added · ${hols.length ? `public holiday${hols.length === 1 ? '' : 's'} (all schools closed): ${esc(hols.map((e) => `${new Date(`${e.from}T00:00:00Z`).getUTCDate()} ${MONTHS[+e.from.slice(5, 7) - 1]} ${evLabel(e)}`).join(', '))}` : 'no public holidays'}</span></p><div class="kpis">
       ${kpi('Schools with an entry', N(all.hit.length), `${pc(all.hit.length, all.schools)} of ${N(all.schools)} ${one ? esc(rows[0].sector) : 'ICT'} schools`)}
       ${kpi('Primary teachers in them', pc(all.hitT, all.teachers), `${N(all.hitT)} of ${N(all.teachers)} teachers`)}
-      ${kpi('School days touched', N(all.days), all.hit.length ? `about ${(all.days / all.hit.length).toFixed(1)} weekdays per school` : 'no entries yet')}
+      ${kpi('Busy school days', N(all.days), all.hit.length ? `≈ ${(all.days / all.hit.length).toFixed(1)} days per school with an entry` : 'no entries yet')}
       ${one ? '' : kpi('Most affected sector', top ? esc(top.sector) : '—', top ? `${pc(top.hit.length, top.schools)} of its schools (${N(top.hit.length)} of ${N(top.schools)})` : 'no entries yet')}
       ${kpi('Main reason', reason ? esc(CAL_SHORT[reason[0]] || S.eventTypes[reason[0]] || reason[0]) : '—', reason ? `${N(reason[1])} school${reason[1] === 1 ? '' : 's'}` : 'no entries yet')}
     </div></div>`;
@@ -1599,7 +1599,7 @@
     const cells = (r, label) => `<span class="cal-sx-n"><b>${esc(label)}</b><span class="dim">${N(r.schools)} schools</span></span>
         <span class="cal-sx-p"><span class="cal-bar" aria-hidden="true"><i style="width:${r.schools ? (100 * r.hit.length) / r.schools : 0}%"></i></span><b>${pc(r.hit.length, r.schools)}</b><span class="dim">${N(r.hit.length)} of ${N(r.schools)}</span></span>
         <span class="cal-sx-v"><b>${pc(r.hitT, r.teachers)}</b><span class="dim">${N(r.hitT)} of ${N(r.teachers)}</span></span>
-        <span class="cal-sx-v"><b>${N(r.days)}</b><span class="dim">${r.hit.length ? `about ${(r.days / r.hit.length).toFixed(1)} per school` : ''}</span></span>
+        <span class="cal-sx-v"><b>${N(r.days)}</b><span class="dim">${r.hit.length ? `≈ ${(r.days / r.hit.length).toFixed(1)} days per school` : ''}</span></span>
         <span class="cal-sx-t">${typeChips(r)}</span>
         <span class="cal-sx-g">${gradeCells(r)}</span>`;
     // A sector's schools as a table (owner 2026-12-02: "arrange it in columns"): one row per entry; a school with
@@ -1613,14 +1613,14 @@
           <td>${evGrades(e) ? esc(evGrades(e).replace(/^Grades? /, '')) : '<span class="dim">not recorded</span>'}</td>
           <td>${esc(evDates(e))}</td><td class="cal-st-note">${e.note ? esc(e.note) : '<span class="dim">—</span>'}</td><td>${esc(e.coach)}</td></tr>`).join('');
       }).join('');
-      return `<div class="cal-st xscroll"><table class="t"><thead><tr><th scope="col">School</th><th scope="col">EMIS</th><th class="n" scope="col">Primary teachers</th><th class="n" scope="col">School days</th><th scope="col">What</th><th scope="col">Grades</th><th scope="col">Dates</th><th scope="col">Note</th><th scope="col">Added by</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      return `<div class="cal-st xscroll"><table class="t"><thead><tr><th scope="col">School</th><th scope="col">EMIS</th><th class="n" scope="col">Primary teachers</th><th class="n" scope="col">Busy days</th><th scope="col">What</th><th scope="col">Grades</th><th scope="col">Dates</th><th scope="col">Note</th><th scope="col">Added by</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     };
     const body = `<div class="cal-sx" role="list">
-      <div class="cal-sx-h" aria-hidden="true"><span>Sector</span><span>Schools with an entry</span><span>Primary teachers in them</span><span>School days touched</span><span>What</span><span>Grades (schools)</span></div>
+      <div class="cal-sx-h" aria-hidden="true"><span>Sector</span><span>Schools with an entry</span><span>Primary teachers in them</span><span>Busy school days</span><span>What</span><span>Grades (schools)</span></div>
       ${rows.map((r) => `<details class="cal-sx-r${r.hit.length ? '' : ' none'}" role="listitem"${rows.length === 1 && r.hit.length ? ' open' : ''}><summary>${cells(r, r.sector)}</summary>${detail(r)}</details>`).join('')}
       ${rows.length > 1 ? `<div class="cal-sx-r cal-sx-tot" role="listitem"><div class="cal-sx-sum">${cells(all, 'All ICT')}</div></div>` : ''}
     </div>`;
-    const note = `Entries coaches added for ${MONTHS_LONG[m - 1]} ${y}, by sector, with the whole of ICT at the bottom. School days touched = weekdays an entry covers, added over the schools. Public holidays are left out (every school is closed). Open a sector to see its schools and entries.`;
+    const note = `Entries coaches added for ${MONTHS_LONG[m - 1]} ${y}, by sector, with the whole of ICT at the bottom. Busy school days = the weekdays (Mon–Fri) a school has an entry, added up over its schools; “days per school” divides that by the schools with an entry. Public holidays are left out (every school is closed). Open a sector to see its schools and entries.`;
     return card('c-cal6', `By sector · ${MONTHS_LONG[m - 1]} ${y}`, note, body);
   }
 
