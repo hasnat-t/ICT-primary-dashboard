@@ -32,11 +32,13 @@ test('egra totals: masking under five children, bands, medians from the spread, 
   assert.deepStrictEqual([s.all.ur.compScored, s.all.ur.compMet, s.all.ur.compPeriod], [4, 2, 'before']);
   assert.deepStrictEqual([s.all.maths.scored, s.all.maths.met, s.all.maths.fluencyMedian], [4, 3, 15]);
   assert.strictEqual(s.all.tasks[10].pct, (100 * 3.25) / 4);
-  assert.ok(s.grades.every((g) => g.masked));                      // every grade has fewer than 5 children
+  assert.ok(s.grades.every((g) => g.masked));                      // every grade has fewer than 3 children
   assert.deepStrictEqual(s.schoolRows.map((x) => [x.key, x.children]), [[0, 6]]);
   assert.strictEqual(s.schools, 1);
-  assert.strictEqual(E.egraSummary(all, {}, data, { from: 88, to: 88 }).all.masked, true);   // 3 children that day
-  assert.deepStrictEqual(s.days, [{ d: 87, children: 'fewer than 5' }, { d: 88, children: 'fewer than 5' }]);
+  assert.strictEqual(E.egraSummary(all, {}, data, { from: 88, to: 88 }).all.children, 3);     // 3 children that day: shown (limit 3, owner 2026-12-09)
+  assert.strictEqual(E.egraSummary(all, {}, data, { from: 87, to: 87, school: '1' }).all.masked, true);   // none at that school
+  assert.deepStrictEqual(s.days, [{ d: 87, children: 3 }, { d: 88, children: 3 }]);
+  assert.strictEqual(E.MIN_GROUP, 3);
 });
 
 test('egra totals: the two comprehension tests are never pooled; withheld data and old copies', () => {

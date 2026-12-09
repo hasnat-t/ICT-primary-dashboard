@@ -2,7 +2,8 @@
 // day x school x grade x counted x round-28 cell (sql/egra.sql), the spread of the three rates for medians
 // (sql/egra_hist.sql) and the random sample per school, quarter and status (sql/egra_draws.sql). No child id, no
 // per-test record and no computed text leave BigQuery (learning-assessment-rules.md, serving gate from 2026-12-07).
-// The page gets masked aggregates only (rules §3-§4: a group of 1-4 children shows "fewer than 5").
+// The page gets masked aggregates only: a group of 1-2 children shows "fewer than 3" (rules §3-§4 say 1-4 / "fewer than 5";
+// the owner lowered it to 3 on 2026-12-09 because coaches test 3 children per class, so a class or school visit never reached 5).
 // Children over several cells are added up: a child tested on two days of a range counts twice (rules §1: at most once
 // new and once returning per cycle), so "children" here is children-tests per day, which the page labels as tested.
 
@@ -15,7 +16,7 @@ const TASKS = [
   ['ma.add2i', 'Maths', 'Addition'], ['ma.sub2i', 'Maths', 'Subtraction'], ['ma.mul2i', 'Maths', 'Multiplication'], ['ma.fluency1m', 'Maths', 'Number fluency (a minute)'],
 ];
 const RATE = { 3: 1, 8: 2, 16: 3 };   // rate subtasks -> their spread in egra_hist (1 Urdu wpm, 2 English wpm, 3 maths fluency)
-const MIN_GROUP = 5;
+const MIN_GROUP = 3;   // owner decision 2026-12-09 (was 5, as the governed rule says)
 
 const n = (v) => (v === null || v === undefined || v === '' ? 0 : Number(v));
 const withheld = (rows, name) => { for (const r of rows) for (const v of Object.values(r)) if (typeof v === 'string' && v.includes('redacted')) throw new Error(`${name}: data withheld by the data service`); };
@@ -65,7 +66,7 @@ function medianOf(spread) {
 function measures(cells, hist) {
   const sum = (f) => cells.reduce((s, c) => s + f(c), 0);
   const children = sum((c) => c.children);
-  if (children < MIN_GROUP) return { masked: true, children: children ? 'fewer than 5' : 0 };
+  if (children < MIN_GROUP) return { masked: true, children: children ? 'fewer than 3' : 0 };
   const spread = (m) => { const o = {}; for (const h of hist) if (h.m === m) o[h.v] = (o[h.v] || 0) + h.n; return o; };
   // Comprehension: a spoken question before round 28, a tapped multiple choice from it (rules §1b) - never pooled.
   // When a group holds both, the latest instrument (round 28) is shown and compPeriod says so.
@@ -117,10 +118,10 @@ function egraSummary(E, draws, data, q) {
   return {
     ready: true, minGroup: MIN_GROUP, excluded, schools: new Set(cells.filter((x) => x.si >= 0).map((x) => x.si)).size,
     all: measures(cells, hist),
-    days: [...days.entries()].sort((a, b) => a[0] - b[0]).map(([d, c]) => ({ d, children: c < MIN_GROUP ? 'fewer than 5' : c })),
+    days: [...days.entries()].sort((a, b) => a[0] - b[0]).map(([d, c]) => ({ d, children: c < MIN_GROUP ? 'fewer than 3' : c })),
     grades: group((x) => gname(x.g)).sort((a, b) => String(a.key).localeCompare(String(b.key))),
     sectors: group((x) => x.sector).sort((a, b) => String(a.key).localeCompare(String(b.key))),
-    // schools with at least five tested children only (smaller schools are left out entirely, not masked by name)
+    // schools with at least three tested children only (smaller schools are left out entirely, not masked by name)
     schoolRows: group((x) => x.si).filter((g) => !g.masked && g.key >= 0).map(({ key, children, ur, en, maths }) => ({ key, children, ur, en, maths })),
     sample,
   };

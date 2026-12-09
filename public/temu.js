@@ -121,7 +121,7 @@
       ['#c-fi3', 'Indicators by sector', 'A heatmap of indicators in each sector. Pick DC or HITL.'],
       ['#c-fi4', 'Indicators week by week', 'How each indicator moved since 8 Sep.'],
     ]],
-    egra: ['Learning assessment', 'Children’s reading (EGRA, Urdu and English) and maths (EGMA), tested on coaches’ phones with children drawn at random. Totals only; any group under 5 children shows “fewer than 5”. Privacy first, curiosity second.', [
+    egra: ['Learning assessment', 'Children’s reading (EGRA, Urdu and English) and maths (EGMA), tested on coaches’ phones with children drawn at random. Totals only; any group under 3 children shows “fewer than 3”. Privacy first, curiosity second.', [
       ['#c-eg0', 'Headline', 'Children tested, schools, and how many completed the test.'],
       ['#c-eg1', 'Reading', 'Words a minute in bands (non-reader to fluent) and reading with understanding.'],
       ['#c-eg2', 'Maths', 'Children meeting the maths benchmark and number fluency.'],
@@ -130,7 +130,7 @@
       ['#c-eg5', 'By sector', 'Results per sector.'],
       ['#c-eg6', 'Children tested each day', 'Testing day by day.'],
       ['#c-eg7', 'Learning beside teaching', 'Children’s results next to their teachers’ teaching, by sector.'],
-      ['#c-eg8', 'By school', 'Schools with at least 5 children tested.'],
+      ['#c-eg8', 'By school', 'Schools with at least 3 children tested.'],
     ]],
     training: ['Primary training', 'NIETE primary training (niete_primary), all time: who is on the programme, modules finished, and the Level 0–3 certificates (Aspiring Teacher, Emerging Practitioner, Skilled Practitioner, Teacher Leader).', [
       ['#c-tr', 'Headline', 'On the programme, finished a module, and the share holding each level certificate.'],

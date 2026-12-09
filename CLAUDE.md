@@ -171,11 +171,12 @@ A failed part keeps its previous data only if the roster signature is unchanged;
 - Grade for DC/HITL lessons: plan grade first, roster fallback (owner chose the mix).
 - Health routine: auto-deploy fixes if tests pass; report via GitHub issues; 08:00 & 15:00 PKT.
 - Feedback: owner reviews and approves at `/admin/feedback`. **TEMU chatbot deferred** ("later"): planned as a humorous, sarcastic-but-respectful data analyst; recommended start = answers from dashboard data only + files data requests into the feedback queue; live governed queries only behind a staff sign-in later. Needs an Anthropic API key on Railway and a daily spend cap.
+- Learning assessment small-group limit = **3 children** (owner, 2026-12-09; the governed rule says 5 — do not raise it back without asking Hasnat).
 - UI wording the owner asked for: "LP engagement", "HITL observations", "DC observations", "Exam generator", "Exams generated", "Plans generated", "Teachers observed" (not "visited").
 
 ## 7. Privacy and safety rules (non-negotiable)
 
-- Children: counts and aggregates only; never a child's id/name/recording/transcript; learning-assessment groups of 1–4 children show "fewer than 5". Child-level records stay server-side.
+- Children: counts and aggregates only; never a child's id/name/recording/transcript; learning-assessment groups of **1–2** children show "fewer than 3" (`egra.js` MIN_GROUP = 3 — **owner decision 2026-12-09**, lowered from 5 because coaches test 3 children per class, so a class or a one-visit school never reached 5; the governed rule (learning-assessment §3) still says 1–4 / "fewer than 5" and the owner chose not to ask the data team). Child-level records stay server-side.
 - Never commit secrets; scan the diff before every push.
 - Never weaken a governed filter to make an error go away; open an issue for the owner instead.
 - In UI text inside single-quoted JS strings use the typographic apostrophe (’) — a plain `'` broke the live page once.

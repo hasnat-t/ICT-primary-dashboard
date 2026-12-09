@@ -1323,13 +1323,13 @@
   }
 
   // ---------- learning assessment (EGRA / EGMA child test) ----------
-  // The server keeps the per-test records and sends masked aggregates only; groups under five children show "fewer than 5".
+  // The server keeps the per-test records and sends masked aggregates only; groups under three children show "fewer than 3".
   function viewEgra() {
     const o = sel();
     const q = new URLSearchParams({ from: String(o.from), to: String(o.to), sector: o.sector || '', school: o.school === undefined || o.school === null ? '' : String(o.school) }).toString();
     setTimeout(() => loadEgra(q), 0);
     return card('c-eg0', `Learning assessment · ${esc(scopeName())} · ${periodText()}`,
-      'Coaches visit a school, the app draws children at random from a class, and each child takes a short reading and maths test on the coach\'s phone: <b>Urdu reading (EGRA), English reading (EGRA) and maths (EGMA)</b>. Running in the portal since 22 Oct 2026 as a small pilot. Counts and shares only — no child is ever listed, and any group of fewer than 5 children shows "fewer than 5" with no figures. <b>The benchmarks are the results page\'s proposed ones, not ratified, and every score is the AI\'s or the phone\'s — no coach has checked a mark yet.</b>',
+      'Coaches visit a school, the app draws children at random from a class, and each child takes a short reading and maths test on the coach\'s phone: <b>Urdu reading (EGRA), English reading (EGRA) and maths (EGMA)</b>. Running in the portal since 22 Oct 2026 as a small pilot. Counts and shares only — no child is ever listed, and any group of fewer than 3 children shows "fewer than 3" with no figures. <b>The benchmarks are the results page\'s proposed ones, not ratified, and every score is the AI\'s or the phone\'s — no coach has checked a mark yet.</b>',
       `<div id="egra-root" data-q="${esc(q)}"><p class="note">Loading…</p></div>`);
   }
 
@@ -1343,7 +1343,7 @@
     const A = E.all;
     const leftOut = E.excluded ? ` ${N(E.excluded)} test${E.excluded === 1 ? ' was' : 's were'} run from test accounts or at the practice school in this period and ${E.excluded === 1 ? 'is' : 'are'} left out.` : '';
     if (!A.children) { box.innerHTML = `<p class="note">0 children counted in ${periodText()}.${leftOut || ' Testing started on 22 Oct 2026.'}</p>`; return; }
-    if (A.masked) { box.innerHTML = `<p class="note">Fewer than 5 children were tested in this selection, so no figures are shown. Widen the period, sector or school.${leftOut}</p>`; return; }
+    if (A.masked) { box.innerHTML = `<p class="note">Fewer than 3 children were tested in this selection, so no figures are shown. Widen the period, sector or school.${leftOut}</p>`; return; }
     const pc = (a, b) => (b ? P1(ratio(a, b)) : '—');
     const BAND = [['Non-reader (0)', 'var(--t1)'], ['Beginning (under 20)', 'var(--t2)'], ['Developing (20–39)', 'var(--t3)'], ['Fluent (40+)', 'var(--t4)']];
     const reading = (L, name) => `<div><span class="lbl">${name}</span>
@@ -1357,7 +1357,7 @@
       ${leftOut ? `<p class="note">${leftOut.trim()}</p>` : ''}`;
 
     const days = E.days.length ? chart(E.days.map((x) => ({ label: nice(x.d), values: [typeof x.children === 'number' ? x.children : null] })), [{ name: 'Children tested', color: NAVY }])
-      + (E.days.some((x) => typeof x.children !== 'number') ? '<p class="note">Days with fewer than 5 children are left blank.</p>' : '') : '';
+      + (E.days.some((x) => typeof x.children !== 'number') ? '<p class="note">Days with fewer than 3 children are left blank.</p>' : '') : '';
 
     const taskRows = A.tasks.filter((t) => t.scored);
     const tcols = [
@@ -1368,7 +1368,7 @@
     ];
     const gcols = (what) => [
       { k: 'name', label: what, val: (r) => r.key, fmt: (r) => esc(r.key) },
-      { k: 'children', label: 'Children', num: true, val: (r) => (r.masked ? -1 : r.children), fmt: (r) => (r.masked ? '<span class="dim">fewer than 5</span>' : N(r.children)) },
+      { k: 'children', label: 'Children', num: true, val: (r) => (r.masked ? -1 : r.children), fmt: (r) => (r.masked ? '<span class="dim">fewer than 3</span>' : N(r.children)) },
       { k: 'urf', label: 'Urdu: fluent', num: true, title: '40+ correct words a minute', val: (r) => (r.masked || !r.ur.scored ? null : r.ur.bands[3] / r.ur.scored), fmt: (r) => (r.masked ? '' : pc(r.ur.bands[3], r.ur.scored)) },
       { k: 'urc', label: 'Urdu: reads with understanding', num: true, val: (r) => (r.masked || !r.ur.compScored ? null : r.ur.compMet / r.ur.compScored), fmt: (r) => (r.masked ? '' : pc(r.ur.compMet, r.ur.compScored)) },
       { k: 'enf', label: 'English: fluent', num: true, val: (r) => (r.masked || !r.en.scored ? null : r.en.bands[3] / r.en.scored), fmt: (r) => (r.masked ? '' : pc(r.en.bands[3], r.en.scored)) },
@@ -3021,7 +3021,7 @@
     ['Children', [
       ['Children (quizzes)', 'G', 'Distinct children who sat a quiz through the teacher’s share link. Exact only for a day, a Monday-to-Sunday week, a month or the whole period. Counts only — no child is ever listed.', 'quiz-query-rules'],
       ['Quiz score', 'P', 'Correct answers ÷ questions answered on finished lesson quizzes, with mastery bands. Awaiting a governed rule.', 'ticket TKT-20261027-c75041'],
-      ['Learning assessment (EGRA / EGMA)', 'G', 'Children drawn at random take a reading and maths test on the coach’s phone. A child counts once a part is on record. Tests from test accounts or the practice school are left out. Groups of fewer than 5 children show “fewer than 5”.', 'child_test_sessions, child_test_blocks · learning-assessment-rules'],
+      ['Learning assessment (EGRA / EGMA)', 'G', 'Children drawn at random take a reading and maths test on the coach’s phone. A child counts once a part is on record. Tests from test accounts or the practice school are left out. Groups of fewer than 3 children show “fewer than 3”.', 'child_test_sessions, child_test_blocks · learning-assessment-rules'],
       ['Reading bands and comprehension', 'G', 'Correct words a minute: non-reader 0, beginning under 20, developing 20–39, fluent 40+. Reads with understanding = 80%+ of passage questions right. Maths benchmark = 75% right on every maths task. Benchmarks are proposed, not ratified; scores are AI-scored, no coach check yet.', 'learning-assessment-rules §4'],
       ['Another voice heard', 'G', 'The scorer heard someone else during a reading, so that score may include help.', 'ai_marks.detail.second_voice'],
     ]],
@@ -3052,7 +3052,7 @@
   }
 
   // Children's learning beside the teaching in the same sectors / schools. Teaching measures use all data since 1 Aug
-  // (the assessment is recent and small); schools appear only with at least five tested children.
+  // (the assessment is recent and small); schools appear only with at least three tested children.
   function learningVsTeaching(E) {
     const T = Calc.rollup(S.P, { ...sel(), from: 0, to: S.data.today });
     const sp = (g, k, f) => (g && g[f][k][2] ? fpct(g[f][k]) : null);
@@ -3087,10 +3087,10 @@
     const pairs = [['HITL teaching practices', 'hitlP'], [dcf === 'v6' ? 'DC “the teacher” (FICO v6)' : 'DC teaching practices', 'dcP'], ['LP reach', 'lp']]
       .map(([l, k]) => [l, corr(schools.map((x) => x.urF), schools.map((x) => x[k]))]).filter(([, c]) => c);
     const corrText = pairs.length ? `<ul class="facts">${pairs.map(([l, c]) => `<li>Urdu fluency and ${esc(l)}: ${words(c)} across ${N(c.n)} schools (r = ${c.r.toFixed(2)}).</li>`).join('')}</ul>`
-      : `<p class="note">${schools.length < 8 ? `Only ${N(schools.length)} school${schools.length === 1 ? ' has' : 's have'} 5 or more tested children so far — too few to say whether better teaching goes with better reading. This fills in as testing continues.` : 'Not enough scored results yet to compare.'}</p>`;
+      : `<p class="note">${schools.length < 8 ? `Only ${N(schools.length)} school${schools.length === 1 ? ' has' : 's have'} 3 or more tested children so far — too few to say whether better teaching goes with better reading. This fills in as testing continues.` : 'Not enough scored results yet to compare.'}</p>`;
     return `<div class="sec-h"><h2>Children's learning beside teaching</h2><p class="note">Reading and maths results next to the same sectors' and schools' lesson-plan use and FICO practice scores (teaching measures since 1 Aug). This shows whether they move together, not that one causes the other. Schools appear only once at least 5 of their children are tested.</p></div>`
       + card('c-eg7', 'By sector', '', table('eg7', cols('Sector'), sectors, { noLegend: true }))
-      + card('c-eg8', 'By school (5+ children tested)', `${N(schools.length)} schools so far.`, corrText + (schools.length ? table('eg8', cols('School'), schools, { noLegend: true, sort: { k: 'children', dir: -1 }, onRow: (k) => modalOpen({ kind: 'school', key: +k }), rowKey: (r) => r.key }) : ''));
+      + card('c-eg8', 'By school (3+ children tested)', `${N(schools.length)} schools so far.`, corrText + (schools.length ? table('eg8', cols('School'), schools, { noLegend: true, sort: { k: 'children', dir: -1 }, onRow: (k) => modalOpen({ kind: 'school', key: +k }), rowKey: (r) => r.key }) : ''));
   }
 
   // ---------- monthly report ----------
@@ -3166,7 +3166,7 @@
         if (!box.isConnected || box.dataset.q !== q) return;
         const A2 = E.all;
         box.innerHTML = !E.ready || !A2 || !A2.children ? '<p class="note">No children tested in this month.</p>'
-          : A2.masked ? '<p class="note">Fewer than 5 children tested in this selection.</p>'
+          : A2.masked ? '<p class="note">Fewer than 3 children tested in this selection.</p>'
             : `<div class="kpis">${kpi('Children tested', N(A2.children), `${N(E.schools)} schools`)}${kpi('Urdu: fluent', P1(share(A2.ur.bands[3], A2.ur.scored)), `${N(A2.ur.scored)} scored`)}${kpi('Urdu: reads with understanding', P1(share(A2.ur.compMet, A2.ur.compScored)))}${kpi('English: reads with understanding', P1(share(A2.en.compMet, A2.en.compScored)))}${kpi('Maths: every benchmark', P1(share(A2.maths.met, A2.maths.scored)))}</div><p class="note">Proposed benchmarks, AI-scored, no coach check yet.</p>`;
       } catch (e) { box.innerHTML = '<p class="note">Could not load the learning assessment.</p>'; }
     }, 0);
