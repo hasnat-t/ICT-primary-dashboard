@@ -2,33 +2,59 @@ const test = require('node:test');
 const assert = require('node:assert');
 const E = require('../egra');
 
-const ro = { schoolIndex: new Map([['sA', 0], ['sB', 1]]) };
-const rec = (d, g, done, counted, child, ur, en, tasks) => [d, g, done, counted, child, 'Urban-I', ur, en, '0', tasks].join(':');
-const blank = Array(17).fill('');
-const tasks = (o) => { const t = blank.slice(); for (const [i, v] of Object.entries(o)) t[i] = v; return t.join(','); };
+const ro = { schoolIndex: new Map([['sA', 0], ['sB', 1]]), schools: [{ sector: 'Urban-I' }, { sector: 'B.K' }] };
+const data = { schools: [{ sector: 'Urban-I' }, { sector: 'B.K' }] };
+// one totals row per day x school x grade x counted x round-28 cell, every column a number (sql/egra.sql)
+const cell = (o) => {
+  const r = { school_id: 'sA', day: 87, g: 3, cnt: 1, r: 0, tests: 0, children: 0, completed: 0, voice: 0,
+    ur_s: 0, ur_b0: 0, ur_b1: 0, ur_b2: 0, ur_b3: 0, ur_cs: 0, ur_cm: 0, en_s: 0, en_b0: 0, en_b1: 0, en_b2: 0, en_b3: 0, en_cs: 0, en_cm: 0, ma_s: 0, ma_m: 0 };
+  for (let i = 0; i < 17; i++) { r[`s${i}`] = 0; r[`x${i}`] = null; }
+  return Object.assign(r, o);
+};
+const hist = (o) => Object.assign({ school_id: 'sA', day: 87, g: 3, cnt: 1, r: 0, m: 1, v: 0, n: 1 }, o);
 
-test('egra: unpack, masking under five children, proposed benchmarks', () => {
-  const rows = [{ school_id: 'sA', n: 7, t: [
-    rec(87, 3, 1, 1, 'c1', 0, 12, tasks({ 4: '0/4', 9: '3/3', 10: '8/8', 11: '2/2', 16: '15/' })),
-    rec(87, 3, 1, 1, 'c2', 25, 45, tasks({ 4: '4/4', 10: '6/8', 11: '2/2' })),
-    rec(87, 4, 1, 1, 'c3', 45, '', tasks({ 4: '3/4', 10: '8/8' })),
-    rec(88, 4, 0, 1, 'c4', 10, 20, tasks({ 10: '2/8' })),
-    rec(88, 5, 1, 1, 'c5', '', '', tasks({})),
-    rec(88, 5, 1, 0, 'x1', 50, 50, tasks({})),
-    rec(88, 5, 1, 1, 'c6', 60, 60, tasks({ 4: '4/4' })),
-  ].join('~') }];
-  const all = E.buildEgra(rows, ro);
-  assert.strictEqual(all.length, 7);
-  assert.strictEqual(all[0].t[16][0], 15);
-  const s = E.egraSummary(all, {}, { schools: [{ sector: 'Urban-I' }, { sector: 'B.K' }] }, { from: 0, to: 100 });
+test('egra totals: masking under five children, bands, medians from the spread, benchmarks', () => {
+  const cells = [
+    cell({ day: 87, g: 3, tests: 2, children: 2, completed: 2, ur_s: 2, ur_b0: 1, ur_b2: 1, ur_cs: 2, ur_cm: 1, ma_s: 2, ma_m: 2, s10: 2, x10: 2, s16: 1 }),
+    cell({ day: 87, g: 4, tests: 1, children: 1, completed: 1, ur_s: 1, ur_b3: 1, ur_cs: 1, ur_cm: 0, ma_s: 1, ma_m: 1, s10: 1, x10: 1 }),
+    cell({ day: 88, g: 4, tests: 1, children: 1, completed: 0, ur_s: 1, ur_b1: 1, ma_s: 1, ma_m: 0, s10: 1, x10: 0.25 }),
+    cell({ day: 88, g: 5, tests: 2, children: 2, completed: 2, ur_s: 1, ur_b3: 1, ur_cs: 1, ur_cm: 1 }),
+    cell({ day: 88, g: 5, cnt: 0, tests: 1, children: 1 }),                       // a test account / practice school
+  ];
+  const spread = [hist({ v: 0 }), hist({ v: 25 }), hist({ g: 4, v: 45 }), hist({ day: 88, g: 4, v: 10 }), hist({ day: 88, g: 5, v: 60 }), hist({ m: 3, v: 15 })];
+  const all = E.buildEgra(cells, spread, ro);
+  assert.strictEqual(all.cells.length, 5);
+  assert.strictEqual(all.cells[0].sector, 'Urban-I');
+  const s = E.egraSummary(all, {}, data, { from: 0, to: 100 });
   assert.deepStrictEqual([s.all.children, s.all.completed, s.excluded], [6, 5, 1]);
-  assert.deepStrictEqual(s.all.ur.bands, [1, 1, 1, 2]);          // 0 | 10 | 25 | 45, 60
-  assert.strictEqual(s.all.ur.median, 25);
-  assert.deepStrictEqual([s.all.ur.compScored, s.all.ur.compMet], [4, 2]);   // 0/4, 4/4, 3/4 (75% < 80%), 4/4
-  assert.deepStrictEqual([s.all.maths.scored, s.all.maths.met], [4, 3]);     // c4 2/8 below 75%
-  assert.ok(s.grades.every((g) => g.masked));                                 // every grade has fewer than 5 children
-  assert.deepStrictEqual(s.schoolRows.map((x) => [x.key, x.children]), [[0, 6]]);   // school with 6 tested children shown
-  assert.strictEqual(s.schools, 1);                                           // the count of schools stays a number
-  assert.strictEqual(s.grades[0].children, 'fewer than 5');
-  assert.strictEqual(E.egraSummary(all, {}, null, { from: 88, to: 88 }).all.masked, true);   // 3 children that day
+  assert.deepStrictEqual(s.all.ur.bands, [1, 1, 1, 2]);           // 0 | 10 | 25 | 45, 60
+  assert.strictEqual(s.all.ur.median, 25);                         // 0, 10, 25, 45, 60
+  assert.deepStrictEqual([s.all.ur.compScored, s.all.ur.compMet, s.all.ur.compPeriod], [4, 2, 'before']);
+  assert.deepStrictEqual([s.all.maths.scored, s.all.maths.met, s.all.maths.fluencyMedian], [4, 3, 15]);
+  assert.strictEqual(s.all.tasks[10].pct, (100 * 3.25) / 4);
+  assert.ok(s.grades.every((g) => g.masked));                      // every grade has fewer than 5 children
+  assert.deepStrictEqual(s.schoolRows.map((x) => [x.key, x.children]), [[0, 6]]);
+  assert.strictEqual(s.schools, 1);
+  assert.strictEqual(E.egraSummary(all, {}, data, { from: 88, to: 88 }).all.masked, true);   // 3 children that day
+  assert.deepStrictEqual(s.days, [{ d: 87, children: 'fewer than 5' }, { d: 88, children: 'fewer than 5' }]);
+});
+
+test('egra totals: the two comprehension tests are never pooled; withheld data and old copies', () => {
+  const cells = [
+    cell({ tests: 3, children: 3, ur_cs: 3, ur_cm: 3 }),
+    cell({ day: 120, r: 1, tests: 3, children: 3, ur_cs: 3, ur_cm: 0 }),
+  ];
+  const s = E.egraSummary(E.buildEgra(cells, [], ro), {}, data, { from: 0, to: 200 });
+  assert.deepStrictEqual([s.all.ur.compScored, s.all.ur.compMet, s.all.ur.compPeriod], [3, 0, 'r28-only']);
+  assert.throws(() => E.buildEgra([cell({ school_id: '<redacted:policy>' })], [], ro), /withheld/);
+  assert.deepStrictEqual(E.egraSummary([{ d: 1 }], {}, data, {}), { ready: false });    // per-test copy from before 2026-12-09
+  assert.strictEqual(E.medianOf({ 10: 1, 20: 1 }), 15);
+  assert.strictEqual(E.medianOf({}), null);
+});
+
+test('egra draws: quarter from the draw date, counts by status', () => {
+  const d = E.buildEgraDraws([{ school_id: 'sA', y: 2026, q: 4, status: 'tested', k: 3 }, { school_id: 'sA', y: 2026, q: 4, status: 'absent', k: 2 }, { school_id: 'zz', y: 2026, q: 4, status: 'tested', k: 9 }], ro);
+  assert.deepStrictEqual(d, { 0: { 'ICT-2026-Q4|tested': 3, 'ICT-2026-Q4|absent': 2 } });
+  assert.throws(() => E.buildEgraDraws([{ school_id: 'sA', y: 2026, q: 4, status: '<redacted:policy>', k: 1 }], ro), /withheld/);
+  assert.deepStrictEqual(E.egraSummary({ cells: [], hist: [] }, d, data, {}).sample, { 'ICT-2026-Q4': { tested: 3, absent: 2 } });
 });

@@ -1348,7 +1348,7 @@
     const BAND = [['Non-reader (0)', 'var(--t1)'], ['Beginning (under 20)', 'var(--t2)'], ['Developing (20–39)', 'var(--t3)'], ['Fluent (40+)', 'var(--t4)']];
     const reading = (L, name) => `<div><span class="lbl">${name}</span>
       ${L.scored ? splitBar(BAND.map(([l, c], i) => [l, L.bands[i], c]).filter((x) => x[1]), L.scored) : '<p class="note">No passage scored yet.</p>'}
-      <div class="kpis">${kpi('Median words a minute', L.median === null ? '—' : L.median.toFixed(0), `${N(L.scored)} passages scored`)}${kpi('Read with understanding', pc(L.compMet, L.compScored), `80%+ of questions right · ${N(L.compScored)} scored`)}${kpi('Could not read a word', pc(L.bands[0], L.scored), 'of passages scored')}</div></div>`;
+      <div class="kpis">${kpi('Median words a minute', L.median === null ? '—' : L.median.toFixed(0), `${N(L.scored)} passages scored`)}${kpi('Read with understanding', pc(L.compMet, L.compScored), `80%+ of questions right · ${N(L.compScored)} scored${L.compPeriod === 'r28-only' ? ' · tap test from 19 Nov only (the earlier spoken test is not comparable)' : L.compPeriod === 'r28' ? ' · tap test (from 19 Nov)' : ''}`)}${kpi('Could not read a word', pc(L.bands[0], L.scored), 'of passages scored')}</div></div>`;
     const sample = Object.entries(E.sample || {}).sort((a, b) => b[0].localeCompare(a[0]))[0];
     const sm = sample ? sample[1] : null, drawn = sm ? Object.values(sm).reduce((s, v) => s + v, 0) : 0;
     const head = `<div class="kpis">${kpi('Children tested', N(A.children), `${N(A.completed)} finished every part`)}${kpi('Schools', N(E.schools))}

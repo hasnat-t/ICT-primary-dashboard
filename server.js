@@ -66,7 +66,7 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const WINDOW_START = '2026-08-01';               // day 0 of every "day" index in the queries
 const COMMON = fs.readFileSync(path.join(__dirname, 'sql', '_common.sql'), 'utf8').trim();
 const loadSql = (name) => fs.readFileSync(path.join(__dirname, 'sql', `${name}.sql`), 'utf8').replace('{{COMMON}}', COMMON);
-const SQL = Object.fromEntries(['roster', 'lp', 'lp_detail', 'lp_lessons', 'observations', 'quizzes', 'quiz_sectors', 'quiz_scores', 'exams', 'exam_detail', 'teacher_grades', 'coaches', 'debriefs', 'observe2', 'hitl_more', 'pilot', 'fico_ind', 'egra', 'egra_draws', 'training', 'mh_training', 'mh_catalog', 'headcount', 'data_quality', 'dq_coaches'].map((n) => [n, loadSql(n)]));
+const SQL = Object.fromEntries(['roster', 'lp', 'lp_detail', 'lp_lessons', 'observations', 'quizzes', 'quiz_sectors', 'quiz_scores', 'exams', 'exam_detail', 'teacher_grades', 'coaches', 'debriefs', 'observe2', 'hitl_more', 'pilot', 'fico_ind', 'egra', 'egra_hist', 'egra_draws', 'training', 'mh_training', 'mh_catalog', 'headcount', 'data_quality', 'dq_coaches'].map((n) => [n, loadSql(n)]));
 
 let state = { data: null, gz: null, as_of: null, last_attempt: null, last_error: null, refreshing: false, parts: {}, last_refresh: null };
 const STARTED_AT = new Date().toISOString();
@@ -153,7 +153,8 @@ const QUESTIONS = {
   lp_detail: 'scheduled refresh: ICT Dashboard, lesson plans generated per primary teacher by day, hour and curriculum lesson, and lessons taught in DC, since 1 Aug 2026',
   lp_lessons: 'scheduled refresh: ICT Dashboard, curriculum lesson catalogue (lesson, grade, subject, title)',
   quiz_scores: 'scheduled refresh: ICT Dashboard, children\'s finished lesson-quiz scores per primary teacher, day, grade and subject since 1 Aug 2026 (aggregates only, provisional)',
-  egra: 'scheduled refresh: ICT Dashboard, learning assessment (EGRA / EGMA) tests at programme schools - kept on the server, page shows masked counts only',
+  egra: 'scheduled refresh: ICT Dashboard, learning assessment (EGRA / EGMA) totals per day, school and grade (no child ids) - page shows masked counts only',
+  egra_hist: 'scheduled refresh: ICT Dashboard, learning assessment words-a-minute and fluency spread per day, school and grade, for medians (counts only)',
   egra_draws: 'scheduled refresh: ICT Dashboard, learning assessment random sample per programme school (drawn, tested, absent, refused) - counts only',
   fico_ind: 'scheduled refresh: ICT Dashboard, FICO v3 indicator scores per school, DC vs HITL, by week since 8 Sep 2026',
   pilot: 'scheduled refresh: ICT Dashboard, FICO /observe2 pilot field forms - provisional, DC and final levels, evidence check marks, priorities (study design of 7 Oct 2026)',
@@ -195,6 +196,34 @@ ${base}
   return rows;
 }
 
+// Results with several rows per school (the learning assessment's totals since 2026-12-09), paged by their whole key
+// (keyset, never OFFSET): keys = [[column, 's' for text]]; text keys must be ids or plain words, numbers finite.
+async function runRows(name, keys, size = PAGE_SIZE) {
+  const base = SQL[name].replace(/\s*LIMIT \{\{LIMIT\}\} OFFSET \{\{OFFSET\}\}\s*$/, '');
+  if (base === SQL[name]) throw new Error(`${name}: query has no LIMIT/OFFSET placeholder`);
+  const lit = (row, [c, t]) => {
+    const v = row[c];
+    if (t === 's') { if (!/^[0-9a-z_-]*$/i.test(String(v))) throw new Error(`${name}: unexpected ${c}`); return `'${v}'`; }
+    if (!Number.isFinite(Number(v))) throw new Error(`${name}: unexpected ${c}`);
+    return String(Number(v));
+  };
+  const order = keys.map(([c]) => c).join(', ');
+  const rows = [];
+  let last = null;
+  for (let page = 1; ; page++) {
+    const where = last ? `WHERE ${keys.map((k, i) => `(${[...keys.slice(0, i).map((e) => `${e[0]} = ${lit(last, e)}`), `${k[0]} > ${lit(last, k)}`].join(' AND ')})`).join(' OR ')}` : '';
+    const got = await executeQuery(`SELECT * FROM (
+${base}
+) ${where} ORDER BY ${order} LIMIT ${size}`, `${QUESTIONS[name]} (page ${page})`);
+    rows.push(...got);
+    if (got.length < size) break;
+    last = got[got.length - 1];
+    if (page > 400) throw new Error(`${name}: too many pages`);
+  }
+  if (new Set(rows.map((r) => keys.map(([c]) => r[c]).join('|'))).size !== rows.length) throw new Error(`${name}: a row came back twice across pages`);
+  return rows;
+}
+
 // Teacher indexes are only stable within one roster, so a failed part keeps its earlier values only when the
 // roster signature is unchanged (prev is null otherwise) and the part is left empty instead.
 function carryPart(prev, part) {
@@ -226,8 +255,11 @@ async function refresh(reason) {
       ['exam_detail', async () => ({ exd: buildExamDetail(await runPaged('exam_detail'), ro) })],
       ['teacher_grades', async () => ({ tgr: buildTeacherGrades(await runPaged('teacher_grades'), ro) })],
       ['coaches', async () => ({ coaches: buildCoaches(await executeQuery(SQL.coaches, QUESTIONS.coaches)) })],
-      ['egra', async () => ({ egra: buildEgra(await runPaged('egra'), ro) })],
-      ['egra_draws', async () => ({ egraDraws: buildEgraDraws(await runPaged('egra_draws'), ro) })],
+      ['egra', async () => {
+        const cell = [['school_id', 's'], ['day'], ['g'], ['cnt'], ['r']];
+        return { egra: buildEgra(await runRows('egra', cell), await runRows('egra_hist', [...cell, ['m'], ['v']]), ro) };
+      }],
+      ['egra_draws', async () => ({ egraDraws: buildEgraDraws(await runRows('egra_draws', [['school_id', 's'], ['y'], ['q'], ['status', 's']]), ro) })],
       ['fico_ind', async () => ({ fi: buildFicoInd(await runPaged('fico_ind'), ro) })],
       ['pilot', async () => ({ pilot: buildPilot(await executeQuery(SQL.pilot, QUESTIONS.pilot), ro) })],
       ['observe2', async () => ({ o2: buildObserve2(await runPaged('observe2'), ro) })],

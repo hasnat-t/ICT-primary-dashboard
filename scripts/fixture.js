@@ -61,12 +61,16 @@ const tgr = teachers.map((_, i) => [i, rnd() < 0.15 ? null : rnd() < 0.8 ? Strin
 const o2 = [];
 for (const r of obs) if (r[2] === 'H' && r[1] >= 70 && rnd() < 0.25) o2.push([r[0], r[1], r[14], r[3], Array.from({ length: 17 }, () => pick(['1', '2', '2', '3', '3', '3', '4', 'n'])).join(''),
   pick(['C7', 'C7', 'D5', 'plan', 'C1']), rnd() < 0.5 ? ['D1'] : [], rnd() < 0.4 ? [pick(['recall', 'recall', 'new', 'why'])] : [], 40 + Math.round(rnd() * 40), null, null]);
-const egra = [];
+// learning assessment as the server holds it since 2026-12-09: totals per day x school x grade cell + rate spreads
+const egra = { cells: [], hist: [] };
 for (let k = 0; k < 90; k++) {
   const si = Math.floor(rnd() * 30), ur = rnd() < 0.1 ? 0 : Math.round(rnd() * 70), en = rnd() < 0.2 ? 0 : Math.round(rnd() * 50);
-  const it = (of) => [Math.floor(rnd() * (of + 1)), of];
-  egra.push({ si, sector: schools[si].sector, d: 86 + (k % 3), g: 2 + (k % 4), done: rnd() < 0.9, counted: rnd() < 0.85, child: 'k' + k, ur, en, voice: rnd() < 0.3,
-    t: [it(5), it(5), it(4), [ur, null], it(4), it(5), it(5), it(4), [en, null], it(3), it(8), it(2), it(4), it(2), it(2), it(2), [Math.round(rnd() * 20), null]] });
+  const d = 86 + (k % 3), g = 2 + (k % 4), counted = rnd() < 0.85, band = (v) => [v === 0, v > 0 && v < 20, v >= 20 && v < 40, v >= 40].map(Number);
+  const it = () => rnd(), cm = rnd() < 0.3 ? 1 : 0, mm = rnd() < 0.4 ? 1 : 0;
+  egra.cells.push({ si, sector: schools[si].sector, d, g, counted, r28: false, tests: 1, children: 1, completed: rnd() < 0.9 ? 1 : 0, voice: rnd() < 0.3 ? 1 : 0,
+    ur: { s: 1, b: band(ur), cs: 1, cm }, en: { s: 1, b: band(en), cs: 1, cm: rnd() < 0.2 ? 1 : 0 }, ma: { s: 1, m: mm },
+    s: Array(17).fill(1), x: Array.from({ length: 17 }, it) });
+  for (const [m, v] of [[1, ur], [2, en], [3, Math.round(rnd() * 20)]]) egra.hist.push({ si, sector: schools[si].sector, d, g, counted, r28: false, m, v, n: 1 });
 }
 const egraDraws = { 0: { 'ICT-2026-Q4|pending': 30, 'ICT-2026-Q4|tested': 8, 'ICT-2026-Q4|absent': 2 }, 1: { 'ICT-2026-Q4|pending': 25, 'ICT-2026-Q4|tested': 5 } };
 const fi = [];
